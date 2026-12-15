@@ -20,9 +20,9 @@ window.ChillFarmer = window.ChillFarmer || {};
 
   function initialDust() {
     return [
-      { id: 'd1', x: 18.5, y: 11.8, cleaned: false },
-      { id: 'd2', x: 21.8, y: 10.6, cleaned: false },
-      { id: 'd3', x: 24.1, y: 12.1, cleaned: false }
+      { id: 'd1', x: 18.2, y: 12.2, cleaned: false },
+      { id: 'd2', x: 21.3, y: 11.5, cleaned: false },
+      { id: 'd3', x: 23.8, y: 11.9, cleaned: false }
     ];
   }
 
@@ -323,8 +323,8 @@ window.ChillFarmer = window.ChillFarmer || {};
           if (stuck) {
             const hr = CF.HOUSE_RECT;
             const inHouse = px >= hr.x1 * CF.TILE && px <= (hr.x2 + 1) * CF.TILE && py >= hr.y1 * CF.TILE && py <= (hr.y2 + 1) * CF.TILE;
-            merged.player.x = (inHouse ? 24.7 : 21.2) * CF.TILE;
-            merged.player.y = (inHouse ? 11.4 : 16.0) * CF.TILE;
+            merged.player.x = (inHouse ? 21.4 : 21.2) * CF.TILE;
+            merged.player.y = (inHouse ? 11.5 : 16.0) * CF.TILE;
           }
         }
         this.data = merged;
@@ -454,8 +454,8 @@ window.ChillFarmer = window.ChillFarmer || {};
       if (month.num === 5 && s.crafted.koinobori) this.completeEvent('m05_koinobori');
       if (month.num === 7 && s.crafted.tanabata) this.completeEvent('m07_tanabata');
 
-      // Wake up cleanly on open Tatami right beside the Futon (well clear of solid Irori at tile 23,11!)
-      s.player.x = 24.7 * CF.TILE;
+      // Wake up cleanly on open Tatami right beside the upper-left Futon (well clear of Irori pit at 19.95, 11.72!)
+      s.player.x = 18.2 * CF.TILE;
       s.player.y = 11.4 * CF.TILE;
       s.player.dir = 'down';
       s.player.sitting = false;
@@ -513,7 +513,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       const npcs = CF.World.getNpcPositions(s);
       const T = CF.TILE;
 
-      // Priority 1: If ANY Village Revitalization Quest is done & unclaimed, guide player directly to Village Head!
+      // Priority 1: If ANY Village Revitalization Quest is done & unclaimed, softly guide to Village Head!
       const unclaimed = this.getUnclaimedVillageQuests();
       if (unclaimed.length > 0) {
         const q = unclaimed[0];
@@ -521,7 +521,9 @@ window.ChillFarmer = window.ChillFarmer || {};
         return {
           isRewardReady: true,
           count: unclaimed.length,
-          text: `可領獎(${unclaimed.length})！找青葉村村長領「${q.title}」+${q.reward}文`,
+          badge: `${unclaimed.length}項`,
+          shortTitle: `找村長領取「${q.title.slice(0, 8)}」謝禮`,
+          text: `找青葉村村長領取「${q.title}」+${q.reward}文`,
           location: vhLoc,
           targetX: npcs.villageHead.x,
           targetY: npcs.villageHead.y
@@ -529,47 +531,48 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
 
       const doneSteps = CF.RESTORATIONS.filter((x) => r[x.id]).length;
-      const stepTag = `[${doneSteps}/${CF.RESTORATIONS.length}]`;
+      const totalSteps = CF.RESTORATIONS.length;
       if (s.storyStep === 0) {
-        return { isRewardReady: false, text: `${stepTag} 與門前青葉村村長交談`, location: '古民家門前', targetX: npcs.villageHead.x, targetY: npcs.villageHead.y };
+        return { isRewardReady: false, badge: '序章', shortTitle: '與門前的青葉村村長交談', text: '與門前的青葉村村長交談', location: '古民家門前', targetX: npcs.villageHead.x, targetY: npcs.villageHead.y };
       }
       if (!r.clean_yard) {
         const w = s.weeds.find((x) => !x.cleared) || { x: 16, y: 18 };
-        return { isRewardReady: false, text: `${stepTag} 割除庭院高草（${Math.min(5, s.stats.weedsCleared)}/5）`, location: '庭院農田', targetX: (w.x + 0.5) * T, targetY: (w.y + 0.5) * T };
+        const n = Math.min(5, s.stats.weedsCleared);
+        return { isRewardReady: false, badge: `${n}/5`, shortTitle: '割除庭院高草', text: `割除庭院高草（${n}/5）`, location: '庭院農田', targetX: (w.x + 0.5) * T, targetY: (w.y + 0.5) * T };
       }
       if (!r.clean_house) {
         const cleanCnt = s.dust.filter((d) => d.cleaned).length;
-        const d = s.dust.find((x) => !x.cleaned) || { x: 20, y: 11 };
-        return { isRewardReady: false, text: `${stepTag} 走進古民家清掃積灰（${cleanCnt}/${s.dust.length}）`, location: '古民家屋內', targetX: (d.x + 0.4) * T, targetY: (d.y + 0.4) * T };
+        const d = s.dust.find((x) => !x.cleaned) || { x: 21, y: 11.5 };
+        return { isRewardReady: false, badge: `${cleanCnt}/${s.dust.length}`, shortTitle: '打掃古民家屋內積灰', text: `打掃古民家積灰（${cleanCnt}/${s.dust.length}）`, location: '古民家屋內', targetX: (d.x + 0.4) * T, targetY: (d.y + 0.4) * T };
       }
       if (!r.repair_house) {
         const w = Math.min(2, this.getCount('wood')), p = Math.min(1, this.getCount('washi_paper'));
-        return { isRewardReady: false, text: `${stepTag} 修繕古民家（杉木 ${w}/2・和紙 ${p}/1）`, location: '古民家緣廊前', targetX: st.houseRepair.x * T, targetY: st.houseRepair.y * T };
+        return { isRewardReady: false, badge: `${doneSteps}/${totalSteps}`, shortTitle: '修繕古民家屋頂與障子', text: `修繕古民家（杉木 ${w}/2・和紙 ${p}/1）`, location: '古民家緣廊', targetX: st.houseRepair.x * T, targetY: st.houseRepair.y * T };
       }
       if (!r.light_hearth) {
         const w = Math.min(2, this.getCount('wood'));
-        return { isRewardReady: false, text: `${stepTag} 在土間竈門生火（杉木 ${w}/2）`, location: '屋內左側土間', targetX: st.kamado.x * T, targetY: st.kamado.y * T };
+        return { isRewardReady: false, badge: `木${w}/2`, shortTitle: '點燃屋內右側土間竈門', text: `在土間竈門生火（杉木 ${w}/2）`, location: '屋內右側土間', targetX: st.kamado.x * T, targetY: st.kamado.y * T };
       }
       if (!r.repair_bridge) {
         const w = Math.min(3, this.getCount('wood'));
-        return { isRewardReady: false, text: `${stepTag} 修復南側斷橋（杉木 ${w}/3）`, location: '南側清溪橋頭', targetX: st.bridgeRepair.x * T, targetY: st.bridgeRepair.y * T };
+        return { isRewardReady: false, badge: `木${w}/3`, shortTitle: '修復南側清溪村橋', text: `修復南側斷橋（杉木 ${w}/3）`, location: '南側清溪橋頭', targetX: st.bridgeRepair.x * T, targetY: st.bridgeRepair.y * T };
       }
       if (!r.repair_well) {
         const w = Math.min(2, this.getCount('wood'));
-        return { isRewardReady: false, text: `${stepTag} 修繕庭院古井（杉木 ${w}/2）`, location: '庭院中央古井', targetX: st.well.x * T, targetY: st.well.y * T };
+        return { isRewardReady: false, badge: `木${w}/2`, shortTitle: '修繕庭院古井轆轤', text: `修繕庭院古井（杉木 ${w}/2）`, location: '庭院中央古井', targetX: st.well.x * T, targetY: st.well.y * T };
       }
       if (!r.adopt_shiba) {
-        return { isRewardReady: false, text: `${stepTag} 餵食紙箱小柴犬收養（需飯糰或溪魚）`, location: '古民家西側庭院', targetX: s.dog.x, targetY: s.dog.y };
+        return { isRewardReady: false, badge: `${doneSteps}/${totalSteps}`, shortTitle: '餵食紙箱小柴犬收養', text: '餵食紙箱小柴犬（需飯糰或溪魚）', location: '古民家西側庭院', targetX: s.dog.x, targetY: s.dog.y };
       }
       if (!r.restore_pond) {
         const w = Math.min(3, this.getCount('wood')), stn = Math.min(2, this.getCount('stone'));
-        return { isRewardReady: false, text: `${stepTag} 開鑿錦鯉池（杉木 ${w}/3・溪石 ${stn}/2）`, location: '庭院東側池塘', targetX: st.pond.x * T, targetY: st.pond.y * T };
+        return { isRewardReady: false, badge: `${doneSteps}/${totalSteps}`, shortTitle: '開鑿整修庭院錦鯉池', text: `開鑿錦鯉池（杉木 ${w}/3・溪石 ${stn}/2）`, location: '庭院東側池塘', targetX: st.pond.x * T, targetY: st.pond.y * T };
       }
       if (!r.restore_shrine) {
-        return { isRewardReady: false, text: `${stepTag} 登石階參拜稻荷神社`, location: '西北山丘神社', targetX: st.shrine.x * T, targetY: st.shrine.y * T };
+        return { isRewardReady: false, badge: `${doneSteps}/${totalSteps}`, shortTitle: '登石階參拜稻荷神社', text: '登石階參拜稻荷神社', location: '西北山丘神社', targetX: st.shrine.x * T, targetY: st.shrine.y * T };
       }
       if (!r.befriend_cat) {
-        return { isRewardReady: false, text: `${stepTag} 餵食青葉村三花貓（需溪魚）`, location: '南岸青葉村口', targetX: s.cat.x, targetY: s.cat.y };
+        return { isRewardReady: false, badge: `${doneSteps}/${totalSteps}`, shortTitle: '餵食青葉村三花貓', text: '餵食青葉村三花貓（需溪魚）', location: '南岸青葉村口', targetX: s.cat.x, targetY: s.cat.y };
       }
 
       const m = CF.MONTHS[s.monthIndex];
@@ -583,9 +586,9 @@ window.ChillFarmer = window.ChillFarmer || {};
           : m.num === 6 ? st.hydrangea
           : m.num === 4 ? st.bench
           : st.engawaSeat;
-        return { isRewardReady: false, text: `行事(${evDone}/12)：${m.eventName}`, location: evPos.name || '青葉村', targetX: evPos.x * T, targetY: evPos.y * T };
+        return { isRewardReady: false, badge: `${m.num}月`, shortTitle: m.eventName, text: `${m.eventName}`, location: evPos.name || '青葉村', targetX: evPos.x * T, targetY: evPos.y * T };
       }
-      return { isRewardReady: false, text: `田園慢活中（行事 ${evDone}/12・圖鑑收集）`, location: '自由探索', targetX: null, targetY: null };
+      return { isRewardReady: false, badge: `${evDone}/12`, shortTitle: '悠閒山居慢活', text: `田園慢活中（行事 ${evDone}/12）`, location: '青葉村', targetX: null, targetY: null };
     },
 
     getNextObjective() {

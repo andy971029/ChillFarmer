@@ -89,8 +89,28 @@ window.ChillFarmer = window.ChillFarmer || {};
         if (!this.modalOpen && !this.dialogueOpen && !isFishing) CF.Game.triggerPrimaryAction();
       });
 
-      $('btn-fish-reel').addEventListener('click', () => CF.Game.reelFishing());
+      $('btn-fish-reel').addEventListener('click', () => CF.Game.handleFishingPress());
       $('btn-fish-cancel').addEventListener('click', () => CF.Game.cancelFishing());
+      if ($('btn-fish-cancel-2')) $('btn-fish-cancel-2').addEventListener('click', () => CF.Game.cancelFishing());
+      if ($('fish-treasure-ico')) $('fish-treasure-ico').innerHTML = CF.Icons.svg('treasure', 22);
+      if ($('fish-target-ico')) $('fish-target-ico').innerHTML = CF.Icons.svg('fish', 24);
+      const holdBtn = $('btn-fish-hold');
+      if (holdBtn) {
+        holdBtn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          CF.Audio.unlock();
+          CF.Game.fishHolding = true;
+          holdBtn.classList.add('pressed');
+          try { holdBtn.setPointerCapture(e.pointerId); } catch (err) {}
+        });
+        const releaseHold = () => {
+          CF.Game.fishHolding = false;
+          holdBtn.classList.remove('pressed');
+        };
+        holdBtn.addEventListener('pointerup', releaseHold);
+        holdBtn.addEventListener('pointercancel', releaseHold);
+        holdBtn.addEventListener('pointerleave', releaseHold);
+      }
 
       if (CF.State.hasSave()) $('btn-continue').classList.remove('hidden');
     },
@@ -183,29 +203,18 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
 
       const obj = CF.State.getObjectiveInfo();
-      const questStr = obj.location ? `${obj.text} · ${obj.location}` : obj.text;
-      if (c.questStr !== questStr) { c.questStr = questStr; $('quest-text').textContent = questStr; }
+      const questTitle = obj.shortTitle || obj.text;
+      if (c.questTitle !== questTitle) { c.questTitle = questTitle; $('quest-text').textContent = questTitle; }
+      const questBadge = obj.badge || '';
+      if (c.questBadge !== questBadge && $('quest-badge')) {
+        c.questBadge = questBadge;
+        $('quest-badge').textContent = questBadge;
+      }
       if (c.rewardReady !== obj.isRewardReady) {
         c.rewardReady = obj.isRewardReady;
         $('quest-ribbon').classList.toggle('reward-ready', !!obj.isRewardReady);
+        if ($('quest-seal')) $('quest-seal').textContent = obj.isRewardReady ? '賞' : '務';
         if ($('btn-journal')) $('btn-journal').classList.toggle('has-badge', !!obj.isRewardReady);
-      }
-      let dirChar = '•';
-      if (obj.targetX !== null && obj.targetY !== null) {
-        const dx = obj.targetX - s.player.x;
-        const dy = obj.targetY - s.player.y;
-        const d = Math.hypot(dx, dy);
-        if (d < 56) {
-          dirChar = '★';
-        } else {
-          const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
-          const arrows = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
-          dirChar = arrows[Math.round(deg / 45) % 8];
-        }
-      }
-      if (c.dirChar !== dirChar && $('quest-dir')) {
-        c.dirChar = dirChar;
-        $('quest-dir').textContent = dirChar;
       }
 
       // Update Region Tag
@@ -893,7 +902,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         CF.State.addItem('white_rice', 2);
         CF.Audio.play('mill');
         this.toast('石臼碾磨完成！獲得 2 份晶瑩「越光白米」（-3體力）');
-        CF.Game.spawnFloatingText('+2 越光白米', 17.25 * CF.TILE, 11.4 * CF.TILE, '#fff9db');
+        CF.Game.spawnFloatingText('+2 越光白米', CF.World.stations.stoneMill.x * CF.TILE, (CF.World.stations.stoneMill.y - 0.8) * CF.TILE, '#fff9db');
         CF.State.save();
         this.refreshHUD();
         this.preserveScroll(() => this.openStoneMill());
@@ -1646,6 +1655,18 @@ window.ChillFarmer = window.ChillFarmer || {};
       ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('北', rx, ry + 10);
 
+      // Subtle golden objective ring on Illustrated Map (so checking Map always shows where current task / Village Head is!)
+      const mapObj = CF.State.getObjectiveInfo();
+      if (mapObj && mapObj.targetX !== null && mapObj.targetY !== null) {
+        const ox = (mapObj.targetX / CF.TILE) * sx;
+        const oy = (mapObj.targetY / CF.TILE) * sy;
+        ctx.fillStyle = mapObj.isRewardReady ? 'rgba(196, 66, 48, 0.25)' : 'rgba(235, 184, 58, 0.28)';
+        ctx.beginPath(); ctx.arc(ox, oy, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = mapObj.isRewardReady ? '#c44230' : '#d99e26';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ox, oy, 8.5, 0, Math.PI * 2); ctx.stroke();
+      }
+
       // Crisp Player Pin (with smart offset label so it NEVER blocks landmark text!)
       const ppx = (s.player.x / CF.TILE) * sx;
       const ppy = (s.player.y / CF.TILE) * sy;
@@ -1734,9 +1755,9 @@ window.ChillFarmer = window.ChillFarmer || {};
           • <strong>電腦鍵盤</strong>：WASD / 方向鍵移動、空白鍵 / E 執行動作、1–6 切換快捷列、J 手帳委託、M 地圖、B 行囊。
         </div>
         <div class="section-note">
-          <strong>任務指引與領獎方式</strong><br/>
-          • 畫面左上角的<strong>任務指引條</strong>會顯示即時方向箭頭（↑↓←→）、目前進度與地點。<br/>
-          • 完成「青葉村振興委託」後，請找<strong>【青葉村村長】</strong>交談即可領取 80～120 文振興謝禮！
+          <strong>垂釣、任務與村民交談</strong><br/>
+          • <strong>清溪垂釣（星露谷風格）</strong>：拋竿見「！」拉竿上鉤後，<strong>按住畫面／空白鍵／按住上浮鈕</strong>控制綠色浮標條上下移動，讓魚保持在綠區內即可集滿進度釣起（留意偶爾出現的寶箱！）。<br/>
+          • <strong>任務手帖與交談</strong>：點擊左上書籤或底部「手帖」可檢視整修、年中行事與振興委託；與所有村民互動皆先「交談」，再於對話中選擇領獎、進商店或閒聊。
         </div>
         <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; margin-top:12px;">
           <button id="btn-open-audio-from-help" class="btn-secondary">音量與環境音設定</button>
@@ -1773,19 +1794,78 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     updateFishingUI(fishing) {
       const box = $('fishing-ui');
-      if (!fishing || !fishing.active) { box.classList.add('hidden'); return; }
-      box.classList.remove('hidden');
-      const status = $('fishing-status');
-      $('fishing-zone').style.left = `${fishing.zoneStart * 100}%`;
-      $('fishing-zone').style.width = `${fishing.zoneWidth * 100}%`;
-      $('fishing-marker').style.left = `${fishing.markerPos * 100}%`;
-      if (fishing.state === 'waiting') {
-        status.textContent = '拋竿中…靜待清溪魚訊';
-        status.classList.remove('bite');
-      } else {
-        status.textContent = '魚上鉤了！看準綠區按下收竿！';
-        status.classList.add('bite');
+      if (!fishing || !fishing.active) {
+        box.classList.add('hidden');
+        this._fishIcoCache = null;
+        return;
       }
+      box.classList.remove('hidden');
+      const castCard = $('fish-cast-card');
+      const reelPanel = $('fish-reel-panel');
+      const status = $('fishing-status');
+
+      if (fishing.state === 'waiting' || fishing.state === 'bite') {
+        castCard.classList.remove('hidden');
+        reelPanel.classList.add('hidden');
+        const reelBtn = $('btn-fish-reel');
+        if (fishing.state === 'waiting') {
+          status.textContent = '拋竿靜待清溪魚訊…';
+          status.classList.remove('bite');
+          if (reelBtn) reelBtn.textContent = '等待中';
+        } else {
+          status.textContent = '「！」魚咬鉤了！快按拉竿！';
+          status.classList.add('bite');
+          if (reelBtn) reelBtn.textContent = '拉竿上鉤！';
+        }
+        return;
+      }
+
+      // Phase 3: Stardew Valley Vertical Catch-Bar Column!
+      castCard.classList.add('hidden');
+      reelPanel.classList.remove('hidden');
+      const isKoi = fishing.fishId === 'koi_red' || fishing.fishId === 'koi_gold';
+      const icoKey = isKoi ? 'koi' : 'fish';
+      if (this._fishIcoCache !== icoKey && $('fish-target-ico')) {
+        this._fishIcoCache = icoKey;
+        $('fish-target-ico').innerHTML = CF.Icons.svg(icoKey, 24);
+      }
+
+      const catchBar = $('fish-catch-bar');
+      if (catchBar) {
+        catchBar.style.bottom = `${(fishing.barPos * 100).toFixed(2)}%`;
+        catchBar.style.height = `${(fishing.barHeight * 100).toFixed(2)}%`;
+        catchBar.classList.toggle('catching', !!fishing.catching);
+      }
+
+      const fishIco = $('fish-target-ico');
+      if (fishIco) {
+        fishIco.style.bottom = `${(fishing.fishPos * 100).toFixed(2)}%`;
+      }
+
+      const progFill = $('fish-prog-fill');
+      if (progFill) {
+        const pct = Math.max(0, Math.min(100, fishing.progress * 100));
+        progFill.style.height = `${pct.toFixed(1)}%`;
+        const col = pct < 25 ? 'linear-gradient(180deg, #e86848, #b83223)'
+          : pct < 55 ? 'linear-gradient(180deg, #f2be49, #cc8222)'
+          : 'linear-gradient(180deg, #86db5c, #499635)';
+        progFill.style.background = col;
+      }
+
+      const tWrap = $('fish-treasure-wrap');
+      if (tWrap) {
+        if (fishing.hasTreasure && !fishing.treasureCaught) {
+          tWrap.classList.remove('hidden');
+          tWrap.style.bottom = `${(fishing.treasurePos * 100).toFixed(2)}%`;
+          const tFill = $('fish-treasure-fill');
+          if (tFill) tFill.style.width = `${Math.round((fishing.treasureProgress || 0) * 100)}%`;
+        } else {
+          tWrap.classList.add('hidden');
+        }
+      }
+
+      const holdBtn = $('btn-fish-hold');
+      if (holdBtn) holdBtn.classList.toggle('pressed', !!CF.Game.fishHolding);
     }
   };
 

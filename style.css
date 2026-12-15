@@ -266,21 +266,29 @@ html, body {
   font-size: 13px;
 }
 
-/* Top Minimal JRLA HUD */
+/* Top Handcrafted Hinoki & Washi JRLA HUD */
 #hud-top {
   position: absolute;
   top: calc(10px + var(--safe-top));
-  left: 10px;
-  right: 10px;
+  left: 12px;
+  right: 12px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   pointer-events: none;
   z-index: 20;
 }
 
-.hud-left, .hud-right {
+.hud-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.hud-right {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -288,123 +296,154 @@ html, body {
 }
 
 .pill {
-  background: linear-gradient(180deg, #faf3e2 0%, #efe1c4 100%);
-  border: 2.5px solid #3b281c;
-  border-radius: 9px;
-  padding: 6px 11px;
-  box-shadow: inset 0 2px 0 rgba(255, 253, 245, 0.85), inset 0 -2px 0 rgba(168, 138, 96, 0.45), 0 3px 0 rgba(42, 27, 16, 0.45);
+  position: relative;
+  background:
+    radial-gradient(circle at 18% 0%, rgba(255, 253, 245, 0.72), transparent 55%),
+    linear-gradient(180deg, #fbf4e4 0%, #efe1c4 100%);
+  border: 2.5px solid #352014;
+  border-radius: 12px;
+  padding: 6px 13px 7px 10px;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(214, 178, 114, 0.58),
+    inset 0 2px 0 rgba(255, 253, 246, 0.9),
+    inset 0 -3px 0 rgba(160, 128, 84, 0.38),
+    0 4px 0 rgba(40, 24, 14, 0.42),
+    0 8px 18px rgba(20, 14, 8, 0.22);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
+  pointer-events: auto;
 }
 
-.date-lines { line-height: 1.3; }
-.date-main { font-size: 16px; font-weight: 900; color: #362215; white-space: nowrap; }
-.date-sub { display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 800; color: #5c4636; white-space: nowrap; }
-.dot { opacity: 0.55; }
+.date-pill {
+  cursor: pointer;
+  transition: transform 0.08s ease;
+}
+.date-pill:active { transform: translateY(1px); }
 
-.stats-pill { gap: 11px; }
-.mini-meter { display: flex; align-items: center; gap: 6px; }
-.mini-track { width: 64px; height: 12px; background: #ccbda0; border: 2px solid #3b281c; border-radius: 4px; overflow: hidden; box-shadow: inset 0 2px 2px rgba(42, 27, 16, 0.25); }
-.mini-track.water { width: 44px; }
-.mini-fill { height: 100%; transition: width 0.2s ease; }
-.mini-fill.stamina { background: linear-gradient(180deg, #91cf55, #58963f); }
-.mini-fill.stamina.low { background: linear-gradient(180deg, #e67d39, #bd3a28); }
-.mini-fill.water { background: linear-gradient(180deg, #74ccf0, #3885b3); }
-.mini-num { font-size: 15px; font-weight: 900; color: #362215; }
-.coin-inline { display: flex; align-items: center; gap: 5px; font-size: 16px; font-weight: 900; color: #362215; padding-left: 8px; border-left: 2px solid #cbb58e; }
-
-.round-btn {
-  width: 46px;
-  height: 46px;
-  border-radius: 9px;
-  background: linear-gradient(180deg, #faf3e2 0%, #ead9b8 100%);
-  border: 2.5px solid #3b281c;
+.crest-ring {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fffdf6, #e5d2ab);
+  border: 2px solid #6e482b;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.85), 0 1px 3px rgba(42, 27, 16, 0.24);
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  box-shadow: inset 0 2px 0 rgba(255, 253, 245, 0.85), inset 0 -2px 0 rgba(168, 138, 96, 0.45), 0 3px 0 rgba(42, 27, 16, 0.45);
+  flex-shrink: 0;
 }
+.crest-ring .px-ico { width: 24px; height: 24px; }
 
-/* Collapsible Paper Drawer */
-.hud-drawer {
-  position: absolute;
-  top: calc(64px + var(--safe-top));
-  right: 10px;
-  background: linear-gradient(180deg, #faf3e2 0%, #ede0c4 100%);
-  border: 2.5px solid #3b281c;
-  border-radius: 10px;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 184px;
-  box-shadow: inset 0 2px 0 rgba(255, 253, 245, 0.8), 0 6px 0 rgba(42, 27, 16, 0.35), 0 10px 24px rgba(0, 0, 0, 0.35);
-  z-index: 30;
+.date-lines { line-height: 1.28; }
+.date-main { font-size: 15.5px; font-weight: 900; color: #331f13; letter-spacing: 0.4px; white-space: nowrap; }
+.date-sub { display: flex; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 800; color: #5e4532; white-space: nowrap; margin-top: 1px; }
+.sub-sep { color: #b5843c; font-size: 9px; line-height: 1; }
+
+.stats-pill { gap: 11px; padding: 7px 13px; }
+.mini-meter { display: flex; align-items: center; gap: 6px; }
+.mini-track {
+  width: 66px;
+  height: 12px;
+  background: linear-gradient(180deg, #b8a584 0%, #cfc0a2 100%);
+  border: 2px solid #3d2517;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: inset 0 2px 3px rgba(42, 27, 16, 0.34);
 }
-
-.drawer-btn {
+.mini-track.water { width: 42px; }
+.mini-fill { height: 100%; transition: width 0.22s ease; border-radius: 3px; }
+.mini-fill.stamina { background: linear-gradient(180deg, #98d85d 0%, #5ea040 70%, #4a8531 100%); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45); }
+.mini-fill.stamina.low { background: linear-gradient(180deg, #ee8742 0%, #c43c29 100%); }
+.mini-fill.water { background: linear-gradient(180deg, #7dd2f4 0%, #3a89b8 100%); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45); }
+.mini-num { font-size: 14.5px; font-weight: 900; color: #362215; min-width: 18px; }
+.coin-inline {
   display: flex;
   align-items: center;
-  gap: 10px;
-  background: #fdf9ef;
-  border: 2px solid #b89e76;
-  border-radius: 7px;
-  padding: 10px 14px;
-  min-height: 44px;
-  font-family: inherit;
+  gap: 5px;
   font-size: 16px;
+  font-weight: 900;
+  color: #362215;
+  padding-left: 9px;
+  border-left: 2px solid #cfb689;
+}
+.coin-unit { font-size: 12px; font-weight: 800; color: #785b40; margin-left: -2px; }
+
+/* Minimal Pinned Washi Quest Bookmark (tucked gracefully under Date Plaque — ZERO clunky arrows!) */
+.quest-bookmark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px 5px 7px;
+  max-width: min(330px, 84vw);
+  background: linear-gradient(180deg, rgba(252, 246, 232, 0.94) 0%, rgba(239, 226, 198, 0.94) 100%);
+  border: 2px solid #4d3120;
+  border-left: 4px solid #7c5233;
+  border-radius: 4px 10px 10px 4px;
+  box-shadow: inset 0 1px 0 rgba(255, 253, 246, 0.88), 0 3px 8px rgba(24, 15, 9, 0.26);
+  font-family: inherit;
+  font-size: 13.5px;
   font-weight: 800;
   color: #362215;
   cursor: pointer;
-  box-shadow: inset 0 -2px 0 rgba(184, 158, 118, 0.35);
+  pointer-events: auto;
+  transition: transform 0.08s ease, border-color 0.15s ease;
+}
+.quest-bookmark:hover { filter: brightness(1.03); }
+.quest-bookmark:active { transform: translateY(1px); }
+
+.quest-bookmark.reward-ready {
+  border-color: #8f2d1d;
+  border-left-color: #c44230;
+  background: linear-gradient(180deg, #fff6e0 0%, #f7e3b7 100%);
 }
 
-.drawer-btn:hover { background: #fffdf5; border-color: #6b462d; }
-
-/* Compact Objective Ribbon with Live Direction Arrow & Reward Highlight */
-#quest-ribbon {
-  position: absolute;
-  top: calc(68px + var(--safe-top));
-  left: 10px;
-  background: rgba(54, 34, 21, 0.92);
-  color: #fff7e2;
-  border: 2px solid #c9ab79;
-  border-radius: 8px;
-  padding: 6px 13px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14.5px;
-  font-weight: 800;
-  max-width: min(440px, 88vw);
-  cursor: pointer;
-  box-shadow: 0 3px 0 rgba(24, 15, 9, 0.5);
-  z-index: 18;
-}
-
-#quest-ribbon.reward-ready {
-  background: linear-gradient(180deg, #b8422e 0%, #8f2d1d 100%);
-  border-color: #ffe27a;
-  color: #fff9db;
-}
-
-.quest-dir {
+.quest-seal {
+  width: 21px;
+  height: 21px;
+  border-radius: 4px;
+  background: #5b7b48;
+  color: #fffaf0;
+  border: 1.5px solid #354c28;
+  font-size: 11.5px;
+  font-weight: 900;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  background: #e6b547;
-  color: #2e1b0f;
-  font-size: 14px;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.quest-bookmark.reward-ready .quest-seal {
+  background: #c44230;
+  border-color: #7c2014;
+  color: #fff8db;
+}
+
+.quest-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.2px;
+}
+
+.quest-badge {
+  font-size: 11.5px;
   font-weight: 900;
+  color: #6b4b30;
+  background: rgba(158, 118, 68, 0.18);
+  border: 1px solid rgba(130, 92, 48, 0.34);
+  border-radius: 999px;
+  padding: 1px 7px;
   flex-shrink: 0;
 }
 
-#quest-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quest-bookmark.reward-ready .quest-badge {
+  background: #c44230;
+  color: #fff9e6;
+  border-color: #8a2417;
+}
 
 /* Region Badge */
 #area-badge {
@@ -431,20 +470,25 @@ html, body {
   z-index: 20;
 }
 
-/* Permanent 16-bit Cedar-Wood Bottom Navigation Dock (Calendar/Quests, Bag, Map, Audio, Settings) */
+/* Handcrafted Lacquered Cedar Bottom Navigation Dock */
 .bottom-nav {
   position: absolute;
   left: 50%;
-  bottom: calc(8px + var(--safe-bottom));
+  bottom: calc(10px + var(--safe-bottom));
   transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 6px;
-  background: linear-gradient(180deg, #5e3d26 0%, #3b2416 100%);
-  border: 2.5px solid #24160d;
-  border-radius: 11px;
-  padding: 5px 7px;
-  box-shadow: inset 0 2px 0 rgba(168, 122, 82, 0.42), 0 4px 0 rgba(24, 15, 9, 0.55);
+  background:
+    linear-gradient(180deg, #684329 0%, #442a19 52%, #311d11 100%);
+  border: 2.5px solid #22130b;
+  border-radius: 14px;
+  padding: 5px 8px;
+  box-shadow:
+    inset 0 1.5px 0 rgba(212, 170, 110, 0.55),
+    inset 0 -2px 0 rgba(18, 10, 6, 0.65),
+    0 5px 0 rgba(24, 14, 8, 0.55),
+    0 10px 24px rgba(10, 7, 4, 0.35);
   z-index: 28;
 }
 
@@ -454,10 +498,10 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background: linear-gradient(180deg, #fdf8ec 0%, #ecdec0 100%);
-  border: 2px solid #8c6340;
-  border-radius: 7px;
-  padding: 6px 12px;
+  background: linear-gradient(180deg, #fdf8ec 0%, #ecdcc0 100%);
+  border: 2px solid #7d5535;
+  border-radius: 9px;
+  padding: 6px 13px;
   min-height: 44px;
   font-family: inherit;
   font-size: 14.5px;
@@ -465,36 +509,45 @@ html, body {
   color: #362215;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: inset 0 2px 0 rgba(255, 253, 245, 0.85), inset 0 -2px 0 rgba(168, 138, 96, 0.4);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 254, 248, 0.92),
+    inset 0 -2px 0 rgba(164, 130, 86, 0.45),
+    0 2px 0 rgba(26, 15, 8, 0.42);
+  transition: transform 0.08s ease, filter 0.12s ease;
 }
+.bnav-btn:hover { filter: brightness(1.04); border-color: #c9922c; }
 .bnav-btn:active { transform: translateY(1px); }
 .bnav-btn .px-ico { width: 22px; height: 22px; }
 .bnav-btn.has-badge::after {
   content: '!';
   position: absolute;
-  top: -5px;
-  right: -4px;
-  width: 18px;
-  height: 18px;
+  top: -6px;
+  right: -5px;
+  width: 19px;
+  height: 19px;
   border-radius: 50%;
-  background: #d13d2e;
+  background: linear-gradient(180deg, #d84735, #ab2a1c);
   color: #fff9db;
-  border: 1.5px solid #fff;
-  font-size: 12px;
+  border: 2px solid #fff6dc;
+  font-size: 11.5px;
   font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
 }
 
 .quickbar {
   display: flex;
   gap: 5px;
-  background: linear-gradient(180deg, #5e3d26 0%, #3d2617 100%);
-  border: 2.5px solid #24160d;
-  padding: 5px;
-  border-radius: 10px;
-  box-shadow: inset 0 2px 0 rgba(168, 122, 82, 0.4), 0 4px 0 rgba(24, 15, 9, 0.5);
+  background: linear-gradient(180deg, #623f27 0%, #3b2415 100%);
+  border: 2.5px solid #22130b;
+  padding: 5px 6px;
+  border-radius: 12px;
+  box-shadow:
+    inset 0 1.5px 0 rgba(206, 165, 108, 0.45),
+    0 4px 0 rgba(24, 15, 9, 0.48),
+    0 8px 18px rgba(10, 7, 4, 0.28);
 }
 
 .qslot {
@@ -502,33 +555,42 @@ html, body {
   width: 56px;
   height: 54px;
   background: linear-gradient(180deg, #fdf8ec 0%, #ede0c4 100%);
-  border: 2px solid #8c6340;
-  border-radius: 7px;
+  border: 2px solid #825a39;
+  border-radius: 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: inset 0 2px 0 rgba(255, 253, 245, 0.8), inset 0 -2px 0 rgba(168, 138, 96, 0.4);
+  box-shadow: inset 0 2px 0 rgba(255, 253, 245, 0.86), inset 0 -2px 0 rgba(168, 138, 96, 0.42);
 }
 .qslot .px-ico { width: 28px; height: 28px; }
 
-.qslot.active { border-color: #e4a935; background: #fffdf4; box-shadow: 0 0 0 2px #e4a935, inset 0 2px 0 #fff; }
-.qslot-num { position: absolute; top: 2px; left: 4px; font-size: 11px; font-weight: 800; color: var(--ink-muted); }
+.qslot.active {
+  border-color: #e2a732;
+  background: linear-gradient(180deg, #fffdf5 0%, #f8ebd0 100%);
+  box-shadow: 0 0 0 2px #e2a732, inset 0 2px 0 #fff;
+}
+.qslot-num { position: absolute; top: 2px; left: 4px; font-size: 10.5px; font-weight: 800; color: var(--ink-muted); }
 .qslot-count { position: absolute; top: 1px; right: 4px; font-size: 13px; font-weight: 900; color: var(--vermilion); text-shadow: 0 1px 0 #fff8ea; }
-.qslot-name { font-size: 11.5px; font-weight: 800; color: #362215; margin-top: 1px; max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qslot-name { font-size: 11px; font-weight: 800; color: #362215; margin-top: 1px; max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* JRLA Signature Circular Context Action FAB */
+/* JRLA Signature Brass-Rimmed Context Action Medallion */
 .action-fab {
   position: absolute;
   right: 16px;
-  bottom: calc(70px + var(--safe-bottom));
-  width: 84px;
-  height: 84px;
+  bottom: calc(74px + var(--safe-bottom));
+  width: 86px;
+  height: 86px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 28%, #fffaf0, #e5d2ad);
-  border: 3px solid #3b281c;
-  box-shadow: inset 0 3px 0 rgba(255, 253, 245, 0.9), inset 0 -3px 0 rgba(156, 125, 82, 0.55), 0 5px 0 rgba(42, 27, 16, 0.48);
+  background: radial-gradient(circle at 34% 26%, #fffdf6 0%, #f4e6c9 65%, #e2cca2 100%);
+  border: 3px solid #352014;
+  box-shadow:
+    inset 0 0 0 2.5px rgba(212, 170, 96, 0.72),
+    inset 0 4px 0 rgba(255, 254, 248, 0.92),
+    inset 0 -4px 0 rgba(154, 120, 74, 0.52),
+    0 5px 0 rgba(36, 22, 13, 0.52),
+    0 10px 22px rgba(14, 9, 5, 0.34);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -675,32 +737,210 @@ html, body {
   justify-content: flex-end;
 }
 
-/* Fishing Overlay (clears raised quickbar + permanent bottom nav dock!) */
+/* Authentic Stardew Valley Vertical Fishing Overlay */
 #fishing-ui {
   position: absolute;
-  bottom: calc(148px + var(--safe-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 35;
+  right: 20px;
+  bottom: calc(146px + var(--safe-bottom));
+  z-index: 36;
+  touch-action: none;
 }
 
-.fishing-card {
-  background: rgba(246, 239, 224, 0.97);
-  border: 3px solid var(--wood-dark);
-  border-radius: 12px;
-  padding: 14px 18px;
-  width: min(360px, 92vw);
+.fishing-cast-card {
+  background: linear-gradient(180deg, #fbf4e4 0%, #eee0c2 100%);
+  border: 3px solid #352014;
+  border-radius: 13px;
+  padding: 13px 16px;
+  min-width: 240px;
+  max-width: min(310px, 86vw);
   text-align: center;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 0 0 1.5px rgba(212, 174, 110, 0.6), 0 6px 0 rgba(36, 22, 13, 0.48), 0 12px 26px rgba(0, 0, 0, 0.36);
 }
 
-.fishing-status { font-size: 16px; font-weight: 800; color: var(--indigo); margin-bottom: 9px; }
-.fishing-status.bite { color: var(--vermilion); }
-.fishing-bar-track { position: relative; height: 26px; background: #d6cab3; border: 2px solid var(--wood-dark); border-radius: 999px; overflow: hidden; margin-bottom: 9px; }
-.fishing-zone { position: absolute; top: 0; bottom: 0; background: linear-gradient(180deg, #75bf60, #488c3b); border-left: 2px solid #285420; border-right: 2px solid #285420; }
-.fishing-marker { position: absolute; top: 1px; bottom: 1px; width: 10px; background: #c93b2b; border: 2px solid #fff; border-radius: 4px; transform: translateX(-50%); }
-.fishing-hint { font-size: 14px; color: var(--ink-muted); margin-bottom: 11px; }
-.fishing-actions { display: flex; justify-content: center; gap: 10px; }
+.fishing-status { font-size: 15.5px; font-weight: 900; color: #365c75; margin-bottom: 10px; }
+.fishing-status.bite { color: #c43726; font-size: 16.5px; }
+.fishing-actions { display: flex; justify-content: center; gap: 8px; }
+.small-cancel { min-height: 40px; padding: 8px 14px; font-size: 14px; }
+
+.fish-reel-panel {
+  background: linear-gradient(180deg, #684329 0%, #442a19 52%, #311d11 100%);
+  border: 3px solid #22130b;
+  border-radius: 14px;
+  padding: 10px 12px 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  box-shadow: inset 0 1.5px 0 rgba(216, 174, 112, 0.55), 0 6px 0 rgba(24, 14, 8, 0.55), 0 12px 28px rgba(0, 0, 0, 0.44);
+}
+
+.fish-panel-head {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #fff6dc;
+  letter-spacing: 1px;
+  background: rgba(24, 14, 8, 0.45);
+  border: 1px solid rgba(214, 176, 112, 0.42);
+  border-radius: 999px;
+  padding: 2px 12px;
+}
+
+.fish-columns {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  background: #2b1a10;
+  padding: 6px;
+  border-radius: 10px;
+  border: 2px solid #8a5f3b;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.fish-water-track {
+  position: relative;
+  width: 44px;
+  height: 224px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #5cb2d4 0%, #3783ab 52%, #23587a 100%);
+  border: 2px solid #1e3b4f;
+  overflow: hidden;
+  box-shadow: inset 0 0 10px rgba(10, 32, 46, 0.48);
+}
+
+.fish-water-bubbles {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 26% 78%, rgba(230, 248, 255, 0.32) 2px, transparent 3px),
+    radial-gradient(circle at 72% 44%, rgba(230, 248, 255, 0.26) 2.5px, transparent 3.5px),
+    radial-gradient(circle at 42% 20%, rgba(230, 248, 255, 0.25) 1.8px, transparent 2.8px);
+  pointer-events: none;
+}
+
+.fish-catch-bar {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 12%;
+  height: 28%;
+  border-radius: 5px;
+  background: linear-gradient(180deg, rgba(145, 224, 96, 0.72) 0%, rgba(76, 168, 56, 0.72) 100%);
+  border: 2px solid #d4f5a4;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4);
+  opacity: 0.74;
+  transition: opacity 0.08s ease, box-shadow 0.08s ease;
+}
+
+.fish-catch-bar.catching {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(154, 242, 92, 0.92) 0%, rgba(74, 186, 52, 0.92) 100%);
+  border-color: #fffde0;
+  box-shadow: 0 0 10px rgba(168, 255, 112, 0.75), inset 0 2px 0 rgba(255, 255, 255, 0.65);
+}
+
+.fish-target-ico {
+  position: absolute;
+  left: 50%;
+  bottom: 32%;
+  transform: translate(-50%, 50%);
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 2px 2px rgba(10, 24, 34, 0.75));
+  pointer-events: none;
+  z-index: 3;
+}
+
+.fish-treasure-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  pointer-events: none;
+  z-index: 2;
+}
+.fish-treasure-meter {
+  width: 26px;
+  height: 4px;
+  background: rgba(24, 15, 8, 0.75);
+  border: 1px solid #ffe484;
+  border-radius: 3px;
+  overflow: hidden;
+}
+#fish-treasure-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #f5b938, #fff199);
+}
+
+.fish-prog-track {
+  position: relative;
+  width: 15px;
+  height: 224px;
+  background: #1b120c;
+  border: 2px solid #593b24;
+  border-radius: 7px;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+}
+
+.fish-prog-fill {
+  width: 100%;
+  height: 28%;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #f2be49, #cc8222);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45);
+}
+
+.fish-reel-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.btn-fish-hold {
+  width: 100%;
+  min-width: 96px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 900;
+  color: #fffef5;
+  background: linear-gradient(180deg, #62a846 0%, #3e7d2b 100%);
+  border: 2px solid #224417;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 3px 0 #1b3612;
+  cursor: pointer;
+  touch-action: none;
+}
+.btn-fish-hold.pressed {
+  transform: translateY(2px);
+  filter: brightness(1.12);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 1px 0 #1b3612;
+}
+
+.btn-fish-abort {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #f3e4c6;
+  background: rgba(255, 245, 224, 0.12);
+  border: 1.5px solid rgba(214, 178, 118, 0.4);
+  cursor: pointer;
+}
 
 /* Washi-Paper Modal */
 .modal-window {
@@ -943,11 +1183,15 @@ html, body {
     left: 8px;
     right: 8px;
   }
-  .hud-left { order: 1; width: 100%; }
+  .hud-left { display: contents; }
+  #hud-date-pill { order: 1; }
   .hud-right { order: 2; width: 100%; }
-  .date-pill { width: 100%; padding: 6px 11px; gap: 9px; }
-  .date-main { font-size: 16px; }
-  .date-sub { font-size: 14px; gap: 5px; }
+  #quest-ribbon { order: 3; }
+  .date-pill { width: 100%; padding: 5px 11px 6px 8px; gap: 9px; }
+  .crest-ring { width: 34px; height: 34px; }
+  .crest-ring .px-ico { width: 22px; height: 22px; }
+  .date-main { font-size: 15.5px; }
+  .date-sub { font-size: 13.5px; gap: 5px; }
   .stats-pill {
     width: 100%;
     justify-content: space-between;
@@ -956,16 +1200,16 @@ html, body {
   }
   .mini-track { width: 58px; height: 12px; }
   .mini-track.water { width: 40px; height: 12px; }
-  .mini-num { display: inline; font-size: 15px; }
-  .coin-inline { font-size: 16px; padding-left: 8px; }
-  #quest-ribbon {
-    top: calc(118px + var(--safe-top));
-    left: 8px;
-    max-width: calc(100vw - 16px);
-    font-size: 14.5px;
-    padding: 6px 11px;
+  .mini-num { display: inline; font-size: 14.5px; }
+  .coin-inline { font-size: 15.5px; padding-left: 8px; }
+  .quest-bookmark {
+    max-width: 100%;
+    font-size: 13.5px;
+    padding: 4px 10px 4px 6px;
   }
-  #toast-container { top: calc(162px + var(--safe-top)); right: 8px; }
+  #toast-container { top: calc(168px + var(--safe-top)); right: 8px; }
+  #fishing-ui { right: 10px; bottom: calc(144px + var(--safe-bottom)); }
+  .fish-water-track, .fish-prog-track { height: 204px; }
   .bottom-nav {
     left: 6px;
     right: 6px;

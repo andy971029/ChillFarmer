@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>山居歲月 — 日本田園生活</title>
-  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="style.css?v=21" />
 </head>
 <body>
   <div id="game-shell">
@@ -43,21 +43,28 @@
       </div>
     </div>
 
-    <!-- Minimal Mobile-First JRLA HUD -->
+    <!-- Handcrafted Hinoki & Washi JRLA HUD -->
     <header id="hud-top" class="hud hidden">
       <div class="hud-left">
-        <div class="pill date-pill" id="hud-date-pill">
-          <span id="hud-season-icon" class="ico-wrap"></span>
+        <div class="pill date-pill" id="hud-date-pill" title="開啟歲時手帖">
+          <div class="crest-ring"><span id="hud-season-icon" class="ico-wrap"></span></div>
           <div class="date-lines">
-            <div id="hud-date" class="date-main">第 1 年・4月 卯月</div>
+            <div id="hud-date" class="date-main">第 1 年・4月上旬 卯月</div>
             <div class="date-sub">
               <span id="hud-time">07:00 晨曦</span>
-              <span class="dot">·</span>
+              <span class="sub-sep">◆</span>
               <span id="hud-weather-icon" class="ico-wrap small"></span>
               <span id="hud-weather">晴朗</span>
             </div>
           </div>
         </div>
+
+        <!-- Minimal Pinned Washi Quest Bookmark (clean hanko seal + 1-line objective, opens Journal on tap!) -->
+        <button id="quest-ribbon" class="quest-bookmark hidden" type="button" title="查看手帖與委託進度">
+          <span id="quest-seal" class="quest-seal">務</span>
+          <span id="quest-text" class="quest-text">與門前的青葉村村長交談</span>
+          <span id="quest-badge" class="quest-badge">序章</span>
+        </button>
       </div>
 
       <div class="hud-right">
@@ -72,21 +79,16 @@
             <div class="mini-track water"><div id="hud-water-fill" class="mini-fill water" style="width:100%"></div></div>
             <span id="hud-water-text" class="mini-num">6</span>
           </div>
-          <div class="coin-inline">
+          <div class="coin-inline" title="持有銅錢">
             <span id="ico-coin" class="ico-wrap small"></span>
             <span id="hud-coins">150</span>
+            <span class="coin-unit">文</span>
           </div>
         </div>
       </div>
     </header>
 
-    <!-- Compact Objective Ribbon with Live Direction Arrow & Reward Alert -->
-    <div id="quest-ribbon" class="hud hidden">
-      <span id="quest-dir" class="quest-dir">→</span>
-      <span id="quest-text">與村長交談，展開古民家整修</span>
-    </div>
-
-    <!-- Subtle Region Name Tag (top-center or bottom-left desktop) -->
+    <!-- Subtle Region Name Tag (desktop bottom-left) -->
     <div id="area-badge" class="hud hidden">古民家庭院</div>
 
     <!-- Floating Virtual Thumbstick Visual (Mobile Touch) -->
@@ -99,16 +101,16 @@
       <div id="quickbar" class="quickbar"></div>
     </footer>
 
-    <!-- Permanent Bottom Navigation Dock (Calendar/Quests, Bag, Map, Audio, Settings) -->
+    <!-- Handcrafted Lacquered Cedar Bottom Navigation Dock (100% Unified 16-bit Pixel Icons!) -->
     <nav id="bottom-nav" class="bottom-nav hud hidden" aria-label="主功能列">
-      <button id="btn-journal" class="bnav-btn" data-icon="calendar"><span>行事</span></button>
+      <button id="btn-journal" class="bnav-btn" data-icon="scroll"><span>手帖</span></button>
       <button id="btn-bag" class="bnav-btn" data-icon="bag"><span>背包</span></button>
       <button id="btn-map" class="bnav-btn" data-icon="map"><span>地圖</span></button>
       <button id="btn-sound" class="bnav-btn" data-icon="sound_on"><span>音效</span></button>
-      <button id="btn-help" class="bnav-btn" data-icon="book"><span>設定</span></button>
+      <button id="btn-help" class="bnav-btn" data-icon="settings"><span>設定</span></button>
     </nav>
 
-    <!-- JRLA Signature Circular Context Action Button (Bottom-Right!) -->
+    <!-- JRLA Signature Brass-Rimmed Context Action Medallion -->
     <div id="fab-target-hint" class="fab-target-hint hidden"></div>
     <button id="action-fab" class="action-fab hidden" aria-label="執行動作">
       <svg class="fab-ring" viewBox="0 0 80 80">
@@ -120,18 +122,39 @@
       <span class="fab-key">SPACE</span>
     </button>
 
-    <!-- Fishing Timing Bar Overlay -->
+    <!-- Authentic Stardew Valley Vertical Fishing Minigame Overlay -->
     <div id="fishing-ui" class="hidden">
-      <div class="fishing-card">
+      <!-- Phase 1 & 2: Waiting / Bite prompt -->
+      <div id="fish-cast-card" class="fishing-cast-card">
         <div id="fishing-status" class="fishing-status">拋竿靜待清溪魚訊…</div>
-        <div class="fishing-bar-track">
-          <div id="fishing-zone" class="fishing-zone"></div>
-          <div id="fishing-marker" class="fishing-marker"></div>
-        </div>
-        <div class="fishing-hint">浮標進入綠區時按下收竿！</div>
         <div class="fishing-actions">
-          <button id="btn-fish-reel" class="btn-primary small-btn">收竿</button>
-          <button id="btn-fish-cancel" class="btn-secondary">放棄</button>
+          <button id="btn-fish-reel" class="btn-primary small-btn">拉竿</button>
+          <button id="btn-fish-cancel" class="btn-secondary small-cancel">收線</button>
+        </div>
+      </div>
+
+      <!-- Phase 3: Stardew Vertical Catch-Bar Column -->
+      <div id="fish-reel-panel" class="fish-reel-panel hidden">
+        <div class="fish-panel-head">
+          <span id="fish-panel-title">清溪搏魚</span>
+        </div>
+        <div class="fish-columns">
+          <div id="fish-water-track" class="fish-water-track">
+            <div class="fish-water-bubbles"></div>
+            <div id="fish-catch-bar" class="fish-catch-bar"></div>
+            <div id="fish-treasure-wrap" class="fish-treasure-wrap hidden">
+              <span id="fish-treasure-ico"></span>
+              <div class="fish-treasure-meter"><div id="fish-treasure-fill"></div></div>
+            </div>
+            <div id="fish-target-ico" class="fish-target-ico"></div>
+          </div>
+          <div class="fish-prog-track">
+            <div id="fish-prog-fill" class="fish-prog-fill"></div>
+          </div>
+        </div>
+        <div class="fish-reel-controls">
+          <button id="btn-fish-hold" class="btn-fish-hold" type="button">按住上浮</button>
+          <button id="btn-fish-cancel-2" class="btn-fish-abort" type="button">放線</button>
         </div>
       </div>
     </div>
@@ -167,14 +190,14 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=19"></script>
+  <script src="js/icons.js?v=21"></script>
   <script src="js/data.js?v=17"></script>
   <script src="js/audio.js?v=16"></script>
-  <script src="js/world.js?v=20"></script>
-  <script src="js/terrain.js?v=20"></script>
-  <script src="js/sprites.js?v=20"></script>
-  <script src="js/state.js?v=20"></script>
-  <script src="js/ui.js?v=20"></script>
-  <script src="js/game.js?v=20"></script>
+  <script src="js/world.js?v=21"></script>
+  <script src="js/terrain.js?v=21"></script>
+  <script src="js/sprites.js?v=21"></script>
+  <script src="js/state.js?v=21"></script>
+  <script src="js/ui.js?v=21"></script>
+  <script src="js/game.js?v=21"></script>
 </body>
 </html>

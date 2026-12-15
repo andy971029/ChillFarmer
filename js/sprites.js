@@ -97,7 +97,7 @@ window.ChillFarmer = window.ChillFarmer || {};
   Object.entries(ASSET_URLS).forEach(([key, url]) => {
     const im = new Image();
     im.onload = () => { loadedCount++; };
-    im.src = url + '?v=20';
+    im.src = url + '?v=21';
     IMGS[key] = im;
   });
 
@@ -587,40 +587,46 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     drawKominkaInteriorLayer(ctx, state, month, timeSec) {
-      const x = CF.HOUSE_RECT.x1 * TILE;
-      const y = (CF.HOUSE_RECT.y1 - 0.15) * TILE;
-      const w = 11 * TILE;
-      const h = Math.round(w * (275 / 360));
+      const hr = CF.HOUSE_RECT;
       const intKey = state.restorations.light_hearth ? 'kominka_interior' : 'kominka_interior_cold';
-      if (isReady(intKey)) ctx.drawImage(IMGS[intKey], x, y, w, h);
-
-      // Honest Hearth Glow: warm flickering embers ONLY after Milestone 4 (light_hearth)!
-      if (state.restorations.light_hearth) {
-        const fl = Math.sin(timeSec * 12) * 1.5;
-        ctx.fillStyle = 'rgba(232, 86, 36, 0.78)';
-        ctx.beginPath(); ctx.ellipse(18.0 * TILE, 10.65 * TILE, 6, 3.2, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(255, 194, 72, 0.85)';
-        ctx.beginPath(); ctx.ellipse(18.0 * TILE, 10.65 * TILE + fl * 0.25, 3.6, 2, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(235, 84, 34, 0.72)';
-        ctx.beginPath(); ctx.ellipse(24.0 * TILE, 11.88 * TILE, 8, 3.6, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(255, 204, 86, 0.85)';
-        ctx.beginPath(); ctx.ellipse(24.0 * TILE, 11.85 * TILE - fl * 0.25, 5, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+      const w = 11.5 * TILE;
+      let h = Math.round(w * (218 / 368));
+      if (isReady(intKey)) {
+        const im = IMGS[intKey];
+        h = Math.round(im.naturalHeight * (w / im.naturalWidth));
+        const x = Math.round((hr.x1 - 0.25) * TILE);
+        const y = Math.round((hr.y2 + 0.55) * TILE - h);
+        ctx.drawImage(im, x, y, w, h);
       }
 
-      // Visible Doma Water Jar fill sheen (x=19.48, y=10.22 on the painted clay jar!)
+      // Honest Hearth Glow: warm flickering embers ONLY after Milestone 4 (light_hearth)!
+      // Matched to cohesive cutaway: LEFT = Tatami Irori (19.95, 11.95), RIGHT = Doma Kamado (23.35, 10.72)
+      if (state.restorations.light_hearth) {
+        const fl = Math.sin(timeSec * 12) * 1.4;
+        ctx.fillStyle = 'rgba(235, 88, 36, 0.72)';
+        ctx.beginPath(); ctx.ellipse(23.35 * TILE, 10.72 * TILE, 6.2, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255, 202, 78, 0.85)';
+        ctx.beginPath(); ctx.ellipse(23.35 * TILE, 10.72 * TILE + fl * 0.22, 3.6, 2.0, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(235, 84, 34, 0.68)';
+        ctx.beginPath(); ctx.ellipse(19.95 * TILE, 11.92 * TILE, 8.2, 3.8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255, 208, 92, 0.84)';
+        ctx.beginPath(); ctx.ellipse(19.95 * TILE, 11.88 * TILE - fl * 0.22, 5.0, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Visible Doma Water Jar fill sheen (right Doma ceramic jar at x=25.02, y=10.22!)
       if (state.kamadoWater > 0) {
         const sh = 0.65 + Math.sin(timeSec * 3.2) * 0.2;
         ctx.fillStyle = `rgba(92, 178, 206, ${sh.toFixed(2)})`;
-        ctx.beginPath(); ctx.ellipse(19.48 * TILE, 10.22 * TILE, 5.2, 2.3, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(220, 248, 255, 0.8)';
-        ctx.fillRect(19.38 * TILE, 10.17 * TILE, 4, 1.2);
+        ctx.beginPath(); ctx.ellipse(25.02 * TILE, 10.22 * TILE, 5.0, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(220, 248, 255, 0.82)';
+        ctx.fillRect(24.92 * TILE, 10.17 * TILE, 4, 1.2);
       }
 
-      // Visible Granite Stone Mill (脫穀石臼) in Doma at stations.stoneMill!
-      this.drawSpriteBottom(ctx, 'prop_stone_mill', 17.25 * TILE, 12.65 * TILE, 32, true);
+      // Visible Granite Stone Mill (脫穀石臼) in right Doma at stations.stoneMill!
+      this.drawSpriteBottom(ctx, 'prop_stone_mill', 23.0 * TILE, 12.65 * TILE, 32, true);
 
-      // Seasonal Tokonoma Alcove Display (on the painted tokonoma wooden shelf!)
-      const tx = 22.8 * TILE, ty = 9.52 * TILE;
+      // Seasonal Tokonoma Alcove Display (on the upper-left Tatami tokonoma dais!)
+      const tx = 20.55 * TILE, ty = 10.16 * TILE;
       if (month.num === 3 && isReady('prop_hina_dolls')) {
         // March Hina-matsuri 3-tier Crimson Hina Dolls Display (16-bit PNG!)
         this.drawSpriteBottom(ctx, 'prop_hina_dolls', tx, ty + 2, 34, true);
@@ -659,31 +665,31 @@ window.ChillFarmer = window.ChillFarmer || {};
         }
       });
 
-      // Cozy Tatami Kotatsu relocated cleanly off the Irori pit (prop_kotatsu.png)!
+      // Cozy Tatami Kotatsu on the left tatami area (prop_kotatsu.png)!
       if (state.upgrades.kotatsu) {
-        this.drawSpriteBottom(ctx, 'prop_kotatsu', 21.7 * TILE, 12.75 * TILE, 44, true);
+        this.drawSpriteBottom(ctx, 'prop_kotatsu', 18.1 * TILE, 12.55 * TILE, 42, true);
       }
 
       // Engawa Tea Set (緣廊茶道茶具) — displayed on Kominka Engawa once purchased!
       if (state.upgrades.tea_set) {
-        this.drawSpriteBottom(ctx, 'prop_tea_set', 23.65 * TILE, 13.78 * TILE, 30, true);
+        this.drawSpriteBottom(ctx, 'prop_tea_set', 21.75 * TILE, 13.78 * TILE, 30, true);
       }
 
       // Engawa Persimmon Drying Rack (吊るし柿) — visible in autumn, holding persimmons, or whenever drying/ready!
       const dr = state.dryingRack || { drying: 0, ready: 0 };
       if (dr.ready > 0 || dr.drying > 0 || month.season === 'autumn' || (state.inventory && state.inventory.persimmon > 0)) {
         const drKey = dr.ready > 0 ? 'prop_drying_rack_ready' : 'prop_drying_rack';
-        this.drawSpriteBottom(ctx, drKey, 19.6 * TILE, 13.75 * TILE, 40, true);
+        this.drawSpriteBottom(ctx, drKey, 19.3 * TILE, 13.72 * TILE, 40, true);
       }
 
       // September Tsukimi Moon-Viewing Dango & Susuki Stand on the Engawa (16-bit PNG!)
       if (month.num === 9 && isReady('prop_tsukimi_stand')) {
-        this.drawSpriteBottom(ctx, 'prop_tsukimi_stand', 22.6 * TILE, 13.78 * TILE, 34, true);
+        this.drawSpriteBottom(ctx, 'prop_tsukimi_stand', 20.6 * TILE, 13.78 * TILE, 34, true);
       }
 
       // June Rainy-Season Teru-Teru Bozu (晴天娃娃) hanging from Engawa eave (16-bit PNG!)
       if (month.num === 6 && isReady('prop_teruteru')) {
-        const bx = 24.4 * TILE, by = 13.05 * TILE;
+        const bx = 22.4 * TILE, by = 13.05 * TILE;
         const sw = Math.sin(timeSec * 3.1) * 0.08;
         ctx.save();
         ctx.translate(Math.round(bx), Math.round(by - 2));
@@ -697,7 +703,7 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       // Refined Edo Glass Windchime (Furin) on East Engawa eave
       if (state.upgrades.windchime) {
-        const wx = 25.3 * TILE, wy = 13.15 * TILE;
+        const wx = 25.4 * TILE, wy = 13.15 * TILE;
         const sw = Math.sin(timeSec * 3.8) * 2.4;
         ctx.strokeStyle = '#5c422c'; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(wx, wy - 5); ctx.lineTo(wx, wy); ctx.stroke();
@@ -724,15 +730,16 @@ window.ChillFarmer = window.ChillFarmer || {};
         state.player.y >= (hr.y1 + 0.5) * TILE &&
         state.player.y <= (hr.y2 + 0.1) * TILE;
 
-      state.roofAlpha += ((inside ? 0.0 : 1.0) - state.roofAlpha) * 0.14;
+      state.roofAlpha += ((inside ? 0.0 : 1.0) - state.roofAlpha) * 0.16;
       if (state.roofAlpha < 0.03) return;
 
       const key = state.restorations.repair_house ? 'kominka_repaired' : 'kominka_broken';
       if (!isReady(key)) return;
       const im = IMGS[key];
-      const w = 11.4 * TILE;
+      // Exact 1:1 width & engawa baseline lock with kominka_interior.png!
+      const w = 11.5 * TILE;
       const h = Math.round(im.naturalHeight * (w / im.naturalWidth));
-      const x = Math.round((hr.x1 - 0.2) * TILE);
+      const x = Math.round((hr.x1 - 0.25) * TILE);
       const y = Math.round((hr.y2 + 0.55) * TILE - h);
 
       ctx.save();
@@ -741,7 +748,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       ctx.drawImage(im, x, y, w, h);
 
       if (month.season === 'winter') {
-        // Soft pitched winter snowdrifts along roof ridge & eaves (NO flat white rectangle!)
+        // Soft pitched winter snowdrifts along roof ridge & eaves
         ctx.fillStyle = 'rgba(238, 246, 252, 0.62)';
         ctx.beginPath();
         ctx.moveTo(x + 42, y + 18);
@@ -762,14 +769,14 @@ window.ChillFarmer = window.ChillFarmer || {};
         ctx.fill();
       }
 
-      // Crafted New Year Shimenawa rope hanging above Kominka front doorway!
+      // Crafted New Year Shimenawa rope hanging above Kominka right-side genkan doorway!
       if (state.crafted.shimenawa && isReady('prop_shimenawa')) {
-        ctx.drawImage(IMGS.prop_shimenawa, Math.round(x + w * 0.5 - 24), Math.round(y + h * 0.63), 48, 24);
+        ctx.drawImage(IMGS.prop_shimenawa, Math.round(x + w * 0.71 - 24), Math.round(y + h * 0.63), 48, 24);
       }
 
-      // January Twin New Year Kadomatsu (門松) flanking front doorway (16-bit PNG!)
+      // January Twin New Year Kadomatsu (門松) flanking front entrance!
       if (month.num === 1 && isReady('prop_kadomatsu')) {
-        [x + w * 0.36, x + w * 0.64].forEach((kx) => {
+        [x + w * 0.61, x + w * 0.82].forEach((kx) => {
           this.drawSpriteBottom(ctx, 'prop_kadomatsu', kx, y + h - 4, 24, true);
         });
       }
@@ -777,7 +784,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       if (state.restorations.light_hearth) {
         for (let i = 0; i < 4; i++) {
           const p = (timeSec * 0.55 + i * 0.25) % 1;
-          const sx = x + w * 0.36 + Math.sin(timeSec * 2 + i * 1.4) * (5 + p * 8);
+          const sx = x + w * 0.66 + Math.sin(timeSec * 2 + i * 1.4) * (5 + p * 8);
           const sy = y + 18 - p * 54;
           ctx.fillStyle = `rgba(245, 242, 236, ${(1 - p) * 0.55})`;
           ctx.beginPath(); ctx.arc(sx, sy, 5 + p * 10, 0, Math.PI * 2); ctx.fill();
@@ -1093,15 +1100,37 @@ window.ChillFarmer = window.ChillFarmer || {};
     drawFishingLine(ctx, player, fishing, timeSec) {
       const rx = player.x + 8;
       const ry = player.y - 20;
-      const bx = fishing.bobberX;
-      const by = fishing.bobberY + (fishing.state === 'bite' ? Math.sin(timeSec * 30) * 3 : Math.sin(timeSec * 4) * 1);
-      ctx.strokeStyle = 'rgba(240, 248, 255, 0.82)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(bx, by); ctx.stroke();
-      ctx.strokeStyle = fishing.state === 'bite' ? '#ffffff' : 'rgba(220,245,255,0.6)';
-      ctx.beginPath(); ctx.arc(bx, by + 2, 5 + ((timeSec * 12) % 9), 0, Math.PI * 2); ctx.stroke();
-      px(ctx, bx - 3, by - 4, 6, 4, '#d93d2e');
-      px(ctx, bx - 3, by, 6, 3, '#ffffff');
+      const activePull = fishing.state === 'reeling';
+      const biting = fishing.state === 'bite';
+      const bobX = fishing.bobberX + (activePull ? Math.sin(timeSec * 14) * 5.5 : 0);
+      const bobY = fishing.bobberY + (activePull ? Math.cos(timeSec * 18) * 3.5 : biting ? Math.sin(timeSec * 30) * 3.5 : Math.sin(timeSec * 3.6) * 1.2);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(240, 248, 255, 0.85)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      if (activePull) {
+        ctx.lineTo(bobX, bobY);
+      } else {
+        ctx.quadraticCurveTo((rx + bobX) * 0.5, (ry + bobY) * 0.5 + 10, bobX, bobY);
+      }
+      ctx.stroke();
+      const ringR = (activePull ? 6 : 4) + ((timeSec * (activePull ? 20 : 10)) % 11);
+      ctx.strokeStyle = (biting || activePull) ? 'rgba(255, 255, 255, 0.82)' : 'rgba(220,245,255,0.55)';
+      ctx.lineWidth = activePull ? 1.5 : 1;
+      ctx.beginPath(); ctx.ellipse(bobX, bobY + 2, ringR, ringR * 0.55, 0, 0, Math.PI * 2); ctx.stroke();
+      px(ctx, bobX - 3, bobY - 4, 6, 4, '#d93d2e');
+      px(ctx, bobX - 3, bobY, 6, 3, '#ffffff');
+      if (biting) {
+        // Iconic Stardew/JRLA golden exclamation burst above bobber!
+        ctx.fillStyle = '#3b2416';
+        ctx.beginPath(); ctx.roundRect(bobX - 9, bobY - 28, 18, 18, 5); ctx.fill();
+        ctx.fillStyle = '#ffe156';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('!', bobX, bobY - 14);
+      }
+      ctx.restore();
     },
 
     drawChoreProgressRing(ctx, cx, cy, progress) {

@@ -450,22 +450,121 @@ window.ChillFarmer = window.ChillFarmer || {};
       ctx.restore();
     },
 
+    drawRainSplashes(ctx, state, camX, camY, viewW, viewH, zoom, timeSec) {
+      if (state.weather !== 'rain') return;
+      const vw = viewW / zoom;
+      const vh = viewH / zoom;
+      const hr = CF.HOUSE_RECT;
+      const insideHouse = state.roofAlpha < 0.35;
+      const tiles = CF.World.tiles;
+      const T = CF.T;
+      ctx.save();
+      // Deterministic world-anchored rain splash ripples so droplets stay planted on ground, roofs & water as camera pans!
+      const cell = 76;
+      const gx0 = Math.max(0, Math.floor(camX / cell) - 1);
+      const gx1 = Math.min(Math.ceil((CF.MAP_W * TILE) / cell), Math.ceil((camX + vw) / cell) + 1);
+      const gy0 = Math.max(0, Math.floor(camY / cell) - 1);
+      const gy1 = Math.min(Math.ceil((CF.MAP_H * TILE) / cell), Math.ceil((camY + vh) / cell) + 1);
+      for (let gy = gy0; gy <= gy1; gy++) {
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const seed = hash(gx * 19 + 7, gy * 31 + 13);
+          const period = 0.65 + (seed % 0.45);
+          const phase = ((timeSec / period) + seed * 7.3) % 1;
+          const cycle = Math.floor((timeSec / period) + seed * 7.3);
+          const jx = hash(gx * 41 + cycle * 13, gy * 17 + 5);
+          const jy = hash(gx * 23 + 3, gy * 53 + cycle * 11);
+          const wx = gx * cell + jx * (cell - 8) + 4;
+          const wy = gy * cell + jy * (cell - 8) + 4;
+          // Skip interior tatami/doma floor when the roof cutaway is open!
+          if (insideHouse && wx >= (hr.x1 + 0.3) * TILE && wx <= (hr.x2 + 0.7) * TILE && wy >= (hr.y1 + 0.8) * TILE && wy <= (hr.y2 + 0.1) * TILE) {
+            continue;
+          }
+          const tx = Math.floor(wx / TILE), ty = Math.floor(wy / TILE);
+          const t = (tiles[ty] && tiles[ty][tx] !== undefined) ? tiles[ty][tx] : T.GRASS;
+          const onWater = t === T.WATER || t === T.POND || t === T.WATERFALL;
+          const alpha = Math.sin(phase * Math.PI) * (onWater ? 0.58 : 0.34);
+          if (alpha < 0.04) continue;
+          const r = (onWater ? 2.5 : 1.6) + phase * (onWater ? 7.5 : 4.2);
+          ctx.strokeStyle = onWater ? `rgba(228, 246, 255, ${alpha.toFixed(3)})` : `rgba(214, 232, 244, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = onWater ? 1.15 : 0.9;
+          ctx.beginPath();
+          ctx.ellipse(wx, wy, r, r * 0.48, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          // Tiny vertical splash crown right at impact start
+          if (phase < 0.24) {
+            ctx.fillStyle = `rgba(235, 248, 255, ${(alpha * 1.15).toFixed(3)})`;
+            ctx.fillRect(wx - 0.8, wy - 2.2 - phase * 6, 1.6, 2.2);
+          }
+        }
+      }
+      ctx.restore();
+    },
+
     drawLightingAndWeather(ctx, viewW, viewH, state, camX, camY, zoom, timeSec) {
       const m = state.timeMinutes;
 
       if (state.weather === 'rain') {
-        ctx.fillStyle = 'rgba(32, 54, 82, 0.17)';
+        // 1. Subtle cozy overcast blue-slate atmosphere + soft upper mountain mist
+        const overcast = ctx.createLinearGradient(0, 0, 0, viewH);
+        overcast.addColorStop(0, 'rgba(34, 56, 78, 0.22)');
+        overcast.addColorStop(0.45, 'rgba(38, 60, 82, 0.13)');
+        overcast.addColorStop(1, 'rgba(26, 44, 62, 0.16)');
+        ctx.fillStyle = overcast;
         ctx.fillRect(0, 0, viewW, viewH);
-        ctx.strokeStyle = 'rgba(210, 236, 255, 0.48)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        for (let i = 0; i < 75; i++) {
-          const rx = ((i * 97 + timeSec * 145) % (viewW + 100)) - 50;
-          const ry = ((i * 61 + timeSec * 560) % (viewH + 60)) - 30;
-          ctx.moveTo(rx, ry);
-          ctx.lineTo(rx - 6, ry + 16);
+
+        // Soft drifting valley mist band near top
+        const mistShift = Math.sin(timeSec * 0.35) * 30;
+        const mistGrad = ctx.createRadialGradient(viewW * 0.5 + mistShift, viewH * 0.12, 20, viewW * 0.5 + mistShift, viewH * 0.12, viewW * 0.75);
+        mistGrad.addColorStop(0, 'rgba(210, 228, 240, 0.13)');
+        mistGrad.addColorStop(1, 'rgba(210, 228, 240, 0)');
+        ctx.fillStyle = mistGrad;
+        ctx.fillRect(0, 0, viewW, viewH * 0.45);
+
+        // 2. Multi-depth delicate tapered rain streaks (far fine mist drizzle, mid steady rain, near subtle drops)
+        const windSkew = -0.22 + Math.sin(timeSec * 0.45) * 0.04;
+        const layers = [
+          { count: 52, speed: 390, len: 11, width: 0.75, alpha: 0.20, col: '200, 225, 242' },
+          { count: 58, speed: 540, len: 17, width: 1.05, alpha: 0.34, col: '220, 240, 255' },
+          { count: 22, speed: 700, len: 23, width: 1.25, alpha: 0.26, col: '238, 250, 255' }
+        ];
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let li = 0; li < layers.length; li++) {
+          const L = layers[li];
+          const spanW = viewW + 160;
+          const spanH = viewH + 100;
+          const dx = L.len * windSkew;
+          const dy = L.len;
+          // Draw soft tail pass
+          ctx.strokeStyle = `rgba(${L.col}, ${(L.alpha * 0.55).toFixed(3)})`;
+          ctx.lineWidth = L.width;
+          ctx.beginPath();
+          for (let i = 0; i < L.count; i++) {
+            const h1 = hash(i * 17 + li * 97, li * 31 + 11);
+            const h2 = hash(i * 29 + li * 53, li * 47 + 7);
+            const spd = L.speed * (0.86 + h2 * 0.28);
+            const rx = (((h1 * spanW) + timeSec * spd * windSkew - camX * zoom * (0.35 + li * 0.25)) % spanW + spanW) % spanW - 80;
+            const ry = (((h2 * spanH) + timeSec * spd - camY * zoom * (0.35 + li * 0.25)) % spanH + spanH) % spanH - 50;
+            ctx.moveTo(rx, ry);
+            ctx.lineTo(rx + dx, ry + dy);
+          }
+          ctx.stroke();
+          // Draw crisp brighter droplet leading tip (gives realistic tapered raindrop feel!)
+          ctx.strokeStyle = `rgba(${L.col}, ${L.alpha.toFixed(3)})`;
+          ctx.lineWidth = L.width * 1.05;
+          ctx.beginPath();
+          for (let i = 0; i < L.count; i++) {
+            const h1 = hash(i * 17 + li * 97, li * 31 + 11);
+            const h2 = hash(i * 29 + li * 53, li * 47 + 7);
+            const spd = L.speed * (0.86 + h2 * 0.28);
+            const rx = (((h1 * spanW) + timeSec * spd * windSkew - camX * zoom * (0.35 + li * 0.25)) % spanW + spanW) % spanW - 80;
+            const ry = (((h2 * spanH) + timeSec * spd - camY * zoom * (0.35 + li * 0.25)) % spanH + spanH) % spanH - 50;
+            ctx.moveTo(rx + dx * 0.55, ry + dy * 0.55);
+            ctx.lineTo(rx + dx, ry + dy);
+          }
+          ctx.stroke();
         }
-        ctx.stroke();
+        ctx.restore();
       }
 
       let darkR = 16, darkG = 24, darkB = 52, darkA = 0;
@@ -512,8 +611,8 @@ window.ChillFarmer = window.ChillFarmer || {};
 
         punch(state.player.x, state.player.y - 8, 95);
         if (state.restorations.light_hearth) {
-          punch(21 * TILE, 10.5 * TILE, 165);
-          punch(17.5 * TILE, 10.5 * TILE, 125);
+          punch(19.95 * TILE, 11.7 * TILE, 165);
+          punch(23.35 * TILE, 10.6 * TILE, 125);
         }
         punch(17.5 * TILE, 31 * TILE, 130);
         CF.World.lanterns.forEach((ln) => punch(ln.x * TILE + 16, ln.y * TILE + 12, state.upgrades.lanterns ? 95 : 68));
@@ -536,7 +635,10 @@ window.ChillFarmer = window.ChillFarmer || {};
           ctx.arc(sx, sy, sr, 0, Math.PI * 2);
           ctx.fill();
         };
-        if (state.restorations.light_hearth) warmGlow(21 * TILE, 10.5 * TILE, 125, 0.22);
+        if (state.restorations.light_hearth) {
+          warmGlow(19.95 * TILE, 11.7 * TILE, 125, 0.22);
+          warmGlow(23.35 * TILE, 10.6 * TILE, 92, 0.18);
+        }
         CF.World.lanterns.forEach((ln) => warmGlow(ln.x * TILE + 16, ln.y * TILE + 12, 65, 0.18));
         ctx.restore();
       }

@@ -31,7 +31,13 @@ window.ChillFarmer = window.ChillFarmer || {};
     map: 'assets/ico_map.png',
     bag: 'assets/ico_bag.png',
     book: 'assets/ico_book.png',
+    settings: 'assets/ico_settings.png',
+    sound_on: 'assets/ico_sound_on.png',
+    sound_off: 'assets/ico_sound_off.png',
+    scroll: 'assets/ico_scroll.png',
+    treasure: 'assets/ico_treasure.png',
     sun: 'assets/ico_sun.png',
+    cloud: 'assets/ico_cloud.png',
     rain: 'assets/ico_rain.png',
     snow: 'assets/ico_snow.png',
 
@@ -96,18 +102,18 @@ window.ChillFarmer = window.ChillFarmer || {};
     svg(name, size = 20) {
       const asset = ICON_ASSETS[name];
       if (asset) {
-        return `<img class="px-ico" src="${asset}?v=19" width="${size}" height="${size}" alt="" />`;
+        return `<img class="px-ico" src="${asset}?v=21" width="${size}" height="${size}" alt="" />`;
       }
       const inner = SVG_MAP[name];
       if (inner) {
         return `<svg class="px-ico" width="${size}" height="${size}" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">${inner}</svg>`;
       }
-      return `<img class="px-ico" src="assets/ico_hand.png?v=19" width="${size}" height="${size}" alt="" />`;
+      return `<img class="px-ico" src="assets/ico_hand.png?v=21" width="${size}" height="${size}" alt="" />`;
     },
 
     portraitHTML(speakerId) {
       const meta = PORTRAIT_ASSETS[speakerId] || PORTRAIT_ASSETS.village_head;
-      return `<img class="portrait-img" src="${meta.src}?v=17" alt="${meta.alt}" />`;
+      return `<img class="portrait-img" src="${meta.src}?v=21" alt="${meta.alt}" />`;
     }
   };
 })(window.ChillFarmer);

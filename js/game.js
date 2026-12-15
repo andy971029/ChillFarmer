@@ -18,6 +18,8 @@ window.ChillFarmer = window.ChillFarmer || {};
     joy: { active: false, pointerId: null, ox: 0, oy: 0, dx: 0, dy: 0, dragged: false, isTouchJoy: false },
     moveTarget: null,
     movePath: null,
+    tappedPet: null,
+    fishHolding: false,
     stuckTimer: 0,
     lastProgressDist: Infinity,
     particles: [],
@@ -67,6 +69,8 @@ window.ChillFarmer = window.ChillFarmer || {};
       this.keys = {};
       this.moveTarget = null;
       this.movePath = null;
+      this.tappedPet = null;
+      this.fishHolding = false;
       this.stuckTimer = 0;
       this.lastProgressDist = Infinity;
       this.particles = [];
@@ -141,10 +145,15 @@ window.ChillFarmer = window.ChillFarmer || {};
           return;
         }
 
+        if ((e.code === 'Space' || e.code === 'KeyE' || e.code === 'Enter' || e.code === 'ArrowUp' || e.code === 'KeyW') && CF.State.data.fishing && CF.State.data.fishing.active) {
+          e.preventDefault();
+          if (!e.repeat) this.handleFishingPress();
+          if (CF.State.data.fishing && CF.State.data.fishing.active) this.fishHolding = true;
+          return;
+        }
         if ((e.code === 'Space' || e.code === 'KeyE' || e.code === 'Enter') && !e.repeat) {
           e.preventDefault();
-          if (CF.State.data.fishing && CF.State.data.fishing.active) this.reelFishing();
-          else this.triggerPrimaryAction();
+          this.triggerPrimaryAction();
           return;
         }
 
@@ -152,11 +161,20 @@ window.ChillFarmer = window.ChillFarmer || {};
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
           this.moveTarget = null;
           this.movePath = null;
+          this.tappedPet = null;
           CF.State.data.player.sitting = false;
         }
       });
 
-      window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+      window.addEventListener('keyup', (e) => {
+        this.keys[e.code] = false;
+        if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Enter' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          this.fishHolding = false;
+        }
+      });
+      window.addEventListener('blur', () => { this.fishHolding = false; this.keys = {}; });
+      window.addEventListener('pointerup', () => { this.fishHolding = false; });
+      window.addEventListener('pointercancel', () => { this.fishHolding = false; });
 
       // Dynamic Virtual Thumbstick (drag on left side) + Click-on-Release Tap-to-Walk!
       const joyBase = document.getElementById('joystick-base');
@@ -167,7 +185,12 @@ window.ChillFarmer = window.ChillFarmer || {};
         if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
         CF.Audio.unlock();
         CF.UI.closeDrawer();
-        if (CF.State.data.fishing && CF.State.data.fishing.active) { this.reelFishing(); return; }
+        if (CF.State.data.fishing && CF.State.data.fishing.active) {
+          e.preventDefault();
+          this.fishHolding = true;
+          this.handleFishingPress();
+          return;
+        }
 
         const isTouchJoy = e.pointerType === 'touch' && e.clientX < this.viewW * 0.55;
         this.joy = {
@@ -214,6 +237,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       });
 
       const endPointer = (e, cancelled) => {
+        this.fishHolding = false;
         if (!this.joy.active || e.pointerId !== this.joy.pointerId) return;
         const wasClick = !cancelled && !this.joy.dragged;
         const cx = e.clientX;
@@ -263,7 +287,9 @@ window.ChillFarmer = window.ChillFarmer || {};
             if (nx >= 0 && ny >= 0 && nx < W && ny < H && walkable(nx, ny)) goals.push([nx, ny]);
           });
         }
-        if (!goals.length && (clickedTile === CF.T.POND || clickedTile === CF.T.BRIDGE)) {
+      const pe = CF.POND_ELLIPSE;
+      const inPondEllipse = ((goalPx - pe.cx) / (pe.rx + 6)) ** 2 + ((goalPy - pe.cy) / (pe.ry + 6)) ** 2 <= 1;
+      if (!goals.length && (clickedTile === CF.T.POND || clickedTile === CF.T.BRIDGE || inPondEllipse)) {
           for (let dy = -2; dy <= 2; dy++) {
             for (let dx = -2; dx <= 2; dx++) {
               if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
@@ -379,6 +405,10 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
 
       const isInteractiveTap = this.isTapOnInteractable(wx, wy, s);
+      // Remember explicit tap on Azuki/Hana so direct pet tap ALWAYS lets you pet them even near other objects!
+      if (Math.hypot(s.dog.x - wx, (s.dog.y - 8) - wy) <= 22) this.tappedPet = 'dog';
+      else if (Math.hypot(s.cat.x - wx, (s.cat.y - 8) - wy) <= 22) this.tappedPet = 'cat';
+      else this.tappedPet = null;
       const res = this.findPath(p.x, p.y, wx, wy);
       if (!res || !res.points.length) {
         this.movePath = null;
@@ -413,9 +443,9 @@ window.ChillFarmer = window.ChillFarmer || {};
       if (s.bugs.some((b) => !b.caught && !(b.fleeTimer > 0) && hit(b.x, b.y, 20))) return true;
       if (s.wildlife.some((w) => w.visible && hit(w.x, w.y - 6, 22))) return true;
       if (CF.World.signposts && CF.World.signposts.some((sg) => hit((sg.x + 0.5) * TILE, (sg.y + 0.5) * TILE, 18))) return true;
-      // Tight pond footprint check
-      const pr = CF.POND_RECT;
-      if (wx >= pr.x1 * TILE - 4 && wx <= (pr.x2 + 1) * TILE + 4 && wy >= pr.y1 * TILE - 4 && wy <= (pr.y2 + 1) * TILE + 4) return true;
+      // Exact curved Koi pond ellipse tap check
+      const pe = CF.POND_ELLIPSE;
+      if (((wx - pe.cx) / 84) ** 2 + ((wy - pe.cy) / 62) ** 2 <= 1) return true;
       const stationRadii = [
         ['kamado', 22], ['waterJar', 18], ['workbench', 22], ['stoneMill', 20],
         ['irori', 22], ['futon', 22], ['engawaSeat', 22], ['well', 26],
@@ -665,20 +695,54 @@ window.ChillFarmer = window.ChillFarmer || {};
       const playerInside = p.x >= hr.x1 * TILE && p.x <= (hr.x2 + 1) * TILE && p.y >= hr.y1 * TILE && p.y <= (hr.y2 + 1) * TILE;
       // When player is inside or at evening and doghouse is crafted, Shiba trots home to nap by its cedar doghouse!
       const goHome = s.crafted.doghouse && (playerInside || s.timeMinutes >= 1120);
-      const targetX = goHome ? 14.3 * TILE : (p.x - 30);
-      const targetY = goHome ? 15.8 * TILE : (p.y + 6);
-      const dx = targetX - d.x;
-      const dy = targetY - d.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > (goHome ? 10 : 46)) {
+      if (goHome) {
+        const dx = 14.3 * TILE - d.x;
+        const dy = 15.8 * TILE - d.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 10) {
+          d.resting = false;
+          const spd = dist > 130 ? 122 : 84;
+          const nx = d.x + (dx / dist) * spd * dt;
+          const ny = d.y + (dy / dist) * spd * dt;
+          if (!CF.World.collidesWorldRect(nx - 6, ny - 2, nx + 6, ny + 5, s)) { d.x = nx; d.y = ny; }
+          d.facing = dx >= 0 ? 1 : -1;
+        } else {
+          d.resting = true;
+        }
+        return;
+      }
+
+      // Polite trailing behavior: stay comfortably behind the player (~56px) and yield space if crowding!
+      const behindX = p.dir === 'left' ? 56 : p.dir === 'right' ? -56 : 24;
+      const behindY = p.dir === 'up' ? 54 : p.dir === 'down' ? -48 : 38;
+      const targetX = p.x + behindX;
+      const targetY = p.y + behindY;
+      const pDist = Math.hypot(d.x - p.x, d.y - p.y);
+      const tdx = targetX - d.x;
+      const tdy = targetY - d.y;
+      const tDist = Math.hypot(tdx, tdy);
+
+      const nearOther = s.activeTarget && s.activeTarget.tool !== 'dog' && s.activeTarget.priority > 5;
+      if ((pDist < 26 || (nearOther && pDist < 44)) && this.tappedPet !== 'dog') {
+        // Softly step away from player's feet so Azuki NEVER blocks crops, wells, doors or NPCs!
         d.resting = false;
-        const spd = dist > 130 ? 125 : 88;
-        const nx = d.x + (dx / dist) * spd * dt;
-        const ny = d.y + (dy / dist) * spd * dt;
-        if (!CF.World.isSolidTile(Math.floor(nx / TILE), Math.floor(ny / TILE), s)) { d.x = nx; d.y = ny; }
-        d.facing = dx >= 0 ? 1 : -1;
+        const awayX = pDist > 1 ? (d.x - p.x) / pDist : 1;
+        const awayY = pDist > 1 ? (d.y - p.y) / pDist : 0.4;
+        const nx = d.x + awayX * 48 * dt;
+        const ny = d.y + awayY * 48 * dt;
+        if (!CF.World.collidesWorldRect(nx - 6, ny - 2, nx + 6, ny + 5, s)) {
+          d.x = nx; d.y = ny;
+          d.facing = awayX >= 0 ? 1 : -1;
+        }
+      } else if (pDist > 72 && tDist > 16) {
+        d.resting = false;
+        const spd = pDist > 140 ? 122 : 84;
+        const nx = d.x + (tdx / tDist) * spd * dt;
+        const ny = d.y + (tdy / tDist) * spd * dt;
+        if (!CF.World.collidesWorldRect(nx - 6, ny - 2, nx + 6, ny + 5, s)) { d.x = nx; d.y = ny; }
+        d.facing = tdx >= 0 ? 1 : -1;
       } else {
-        d.resting = goHome;
+        d.resting = false;
       }
     },
 
@@ -746,20 +810,20 @@ window.ChillFarmer = window.ChillFarmer || {};
       const add = (dist, priority, shortLabel, tool, action, tileX, tileY, wx, wy, hint) =>
         candidates.push({ dist, priority, shortLabel, tool, action, tileX, tileY, wx, wy, hint: hint || '' });
 
-      // NPCs (Village Head, Old Lady, Traveling Peddler, Shrine Miko Kaede — tightened proximity!)
+      // NPCs (All villagers use unified "交談" interaction — actions/rewards/shop/chat chosen inside dialogue!)
       const npcs = CF.World.getNpcPositions(s);
       const unclaimedCnt = CF.State.getUnclaimedVillageQuests().length;
       const vhDist = Math.hypot(npcs.villageHead.x - p.x, npcs.villageHead.y - p.y);
-      if (vhDist < 42) add(vhDist, 14, unclaimedCnt > 0 ? '領取謝禮' : '村長', unclaimedCnt > 0 ? 'coin' : 'talk', () => this.talkVillageHead(), undefined, undefined, npcs.villageHead.x, npcs.villageHead.y - 54, unclaimedCnt > 0 ? `村長有 ${unclaimedCnt} 項獎勵可領！` : '青葉村村長・振興委託');
+      if (vhDist < 42) add(vhDist, 14, '交談', 'talk', () => this.talkVillageHead(), undefined, undefined, npcs.villageHead.x, npcs.villageHead.y - 52, unclaimedCnt > 0 ? `青葉村村長（有 ${unclaimedCnt} 項謝禮）` : '青葉村村長');
 
       const olDist = Math.hypot(npcs.oldLady.x - p.x, npcs.oldLady.y - p.y);
-      if (olDist < 44) add(olDist, 13, '雜貨舖', 'shop', () => this.talkOldLady(), undefined, undefined, npcs.oldLady.x, npcs.oldLady.y - 54, '駄菓子屋婆婆・商店');
+      if (olDist < 44) add(olDist, 13, '交談', 'talk', () => this.talkOldLady(), undefined, undefined, npcs.oldLady.x, npcs.oldLady.y - 52, '駄菓子屋婆婆');
 
       const pedDist = Math.hypot(npcs.peddler.x - p.x, npcs.peddler.y - p.y);
-      if (pedDist < 42) add(pedDist, 13, '行商', 'coin', () => this.talkPeddler(), undefined, undefined, npcs.peddler.x, npcs.peddler.y - 54, '行商大叔・物產收購');
+      if (pedDist < 42) add(pedDist, 13, '交談', 'talk', () => this.talkPeddler(), undefined, undefined, npcs.peddler.x, npcs.peddler.y - 52, '行商大叔');
 
       const mikoDist = Math.hypot(npcs.miko.x - p.x, npcs.miko.y - p.y);
-      if (mikoDist < 42) add(mikoDist, 13, '巫女・楓', 'shrine', () => this.talkMiko(), undefined, undefined, npcs.miko.x, npcs.miko.y - 54, s.dailyFlags.mikoBlessed ? '稻荷神社巫女・楓' : '稻荷神社巫女・祈福+15體');
+      if (mikoDist < 42) add(mikoDist, 13, '交談', 'talk', () => this.talkMiko(), undefined, undefined, npcs.miko.x, npcs.miko.y - 52, '稻荷神社巫女・楓');
 
       // Interior Dust
       s.dust.forEach((d) => {
@@ -813,12 +877,18 @@ window.ChillFarmer = window.ChillFarmer || {};
         add(hydDist, 10, '賞繡球', 'camera', () => this.interactHydrangea(), undefined, undefined, (st.hydrangea.x + 0.5) * TILE, (st.hydrangea.y - 0.5) * TILE, s.crafted.camera ? '拍攝梅雨繡球花' : '欣賞梅雨繡球花');
       }
 
-      // Pets
+      // Pets (Lower priority than world objects/crops so Azuki NEVER blocks other interactions; direct tap boosts priority!)
       const dogDist = Math.hypot(s.dog.x - p.x, s.dog.y - p.y);
-      if (dogDist < 38) add(dogDist, 12, s.dog.adopted ? '撫摸小豆' : '收養小柴', 'dog', () => this.interactDog(), undefined, undefined, s.dog.x, s.dog.y - 46, s.dog.adopted ? `柴犬小豆 ♥${s.dog.affection || 0}/5` : '餵飯糰或溪魚收養');
+      if (dogDist < 36) {
+        const dogPrio = this.tappedPet === 'dog' ? 15 : (s.dog.adopted ? 5 : 10);
+        add(dogDist, dogPrio, s.dog.adopted ? '撫摸小豆' : '收養小柴', 'dog', () => { this.tappedPet = null; this.interactDog(); }, undefined, undefined, s.dog.x, s.dog.y - 42, s.dog.adopted ? `柴犬小豆 ♥${s.dog.affection || 0}/5` : '餵飯糰或溪魚收養');
+      }
 
       const catDist = Math.hypot(s.cat.x - p.x, s.cat.y - p.y);
-      if (catDist < 38) add(catDist, 12, s.cat.befriended ? '撫摸小花' : '餵三花貓', 'cat', () => this.interactCat(), undefined, undefined, s.cat.x, s.cat.y - 38, s.cat.befriended ? `三花貓小花 ♥${s.cat.affection || 0}/5` : '餵新鮮溪魚收服');
+      if (catDist < 36) {
+        const catPrio = this.tappedPet === 'cat' ? 15 : (s.cat.befriended ? 5 : 10);
+        add(catDist, catPrio, s.cat.befriended ? '撫摸小花' : '餵三花貓', 'cat', () => { this.tappedPet = null; this.interactCat(); }, undefined, undefined, s.cat.x, s.cat.y - 36, s.cat.befriended ? `三花貓小花 ♥${s.cat.affection || 0}/5` : '餵新鮮溪魚收服');
+      }
 
       // Kominka Interior Stations
       const kamadoDist = Math.hypot(st.kamado.x * TILE - p.x, st.kamado.y * TILE - p.y);
@@ -888,14 +958,14 @@ window.ChillFarmer = window.ChillFarmer || {};
         add(wellDist, 12, s.restorations.repair_well ? '打水' : '修古井', s.restorations.repair_well ? 'watering_can' : 'hammer', () => this.interactWell(), undefined, undefined, st.well.x * TILE, (st.well.y - 1.7) * TILE, s.restorations.repair_well ? `補滿水壺（${s.water}/${s.maxWater}）` : '需 2 杉木修繕古井');
       }
 
-      // Koi Pond (tight perimeter around POND_RECT instead of giant 190x152 box!)
-      const pr = CF.POND_RECT;
-      const nearPond = p.x >= (pr.x1 - 0.65) * TILE && p.x <= (pr.x2 + 1.65) * TILE && p.y >= (pr.y1 - 0.65) * TILE && p.y <= (pr.y2 + 1.65) * TILE;
+      // Koi Pond (exact smooth elliptical perimeter covering all cardinal & corner A* arrival tiles!)
+      const pe = CF.POND_ELLIPSE;
+      const nearPond = ((p.x - pe.cx) / 108) ** 2 + ((p.y - pe.cy) / 88) ** 2 <= 1;
       if (nearPond) {
-        if (!s.restorations.restore_pond) add(24, 10, '修池塘', 'hammer', () => this.interactPond(), undefined, undefined, st.pond.x * TILE, (st.pond.y - 1.4) * TILE, '需 3 杉木＋2 溪石');
-        else if (CF.State.getCount('koi_red') > 0 || CF.State.getCount('koi_gold') > 0) add(18, 12, '放流錦鯉', 'koi', () => this.releaseKoi(), undefined, undefined, st.pond.x * TILE, (st.pond.y - 1.4) * TILE, `放養錦鯉入池（現有${s.pondKoi.length}尾）`);
-        else if (CF.State.getCount('koi_food') > 0) add(20, 11, '餵錦鯉', 'koi_food', () => this.feedKoi(), undefined, undefined, st.pond.x * TILE, (st.pond.y - 1.4) * TILE, '餵食錦鯉助其成長');
-        else add(28, 5, '賞錦鯉', 'koi', () => this.admirePond(), undefined, undefined, st.pond.x * TILE, (st.pond.y - 1.4) * TILE, `庭院錦鯉池（${s.pondKoi.length}尾）`);
+        if (!s.restorations.restore_pond) add(24, 10, '修池塘', 'hammer', () => this.interactPond(), undefined, undefined, pe.cx, pe.cy - 44, '需 3 杉木＋2 溪石');
+        else if (CF.State.getCount('koi_red') > 0 || CF.State.getCount('koi_gold') > 0) add(18, 12, '放流錦鯉', 'koi', () => this.releaseKoi(), undefined, undefined, pe.cx, pe.cy - 44, `放養錦鯉入池（現有${s.pondKoi.length}尾）`);
+        else if (CF.State.getCount('koi_food') > 0) add(20, 11, '餵錦鯉', 'koi_food', () => this.feedKoi(), undefined, undefined, pe.cx, pe.cy - 44, '餵食錦鯉助其成長');
+        else add(28, 7, '賞錦鯉', 'koi', () => this.admirePond(), undefined, undefined, pe.cx, pe.cy - 44, `庭院錦鯉池（${s.pondKoi.length}尾）`);
       }
 
       // Broken Village Bridge
@@ -977,7 +1047,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       if (t && t.action) t.action();
     },
 
-    // --- Reactive Seasonal & Festival NPC Dialogues ---
+    // --- Reactive Seasonal & Festival NPC Dialogues (Always "交談" -> In-Dialogue Choice Menu!) ---
 
     talkVillageHead() {
       const s = CF.State.data;
@@ -996,21 +1066,64 @@ window.ChillFarmer = window.ChillFarmer || {};
         return;
       }
       const done = CF.RESTORATIONS.filter((r) => s.restorations[r.id]).length;
-      const seasonNote =
-        m.num === 8 ? '今晚夏祭廣場好不熱鬧啊！大夥全都聚來撈金魚、等著看夜空煙火呢！'
+      const unclaimed = CF.State.getUnclaimedVillageQuests();
+      const totalReward = unclaimed.reduce((acc, q) => acc + q.reward, 0);
+      const greeting =
+        unclaimed.length > 0 ? `辛苦啦！我聽說你已經完成了「${unclaimed[0].title}」${unclaimed.length > 1 ? `等 ${unclaimed.length} 項委託` : ''}，村裡備好了謝禮等你領取喔！`
+        : m.num === 8 ? '今晚夏祭廣場好不熱鬧啊！大夥全都聚來撈金魚、等著看夜空煙火呢！'
         : m.num === 1 ? '新年快樂！我特地冒雪走上山丘陪大家一起初詣，願青葉村今年也五穀豐收！'
         : s.weather === 'rain' ? '綿綿細雨正好滋潤農田，不必急著忙農活，泡杯綠茶聽聽雨聲也很愜意。'
         : done >= 8 ? '古民家和青葉村都因你的細心打理煥然一新，大家逢人就誇你呢！'
-        : `現在是 ${m.num}月（${m.jp}），古民家整修得越來越有朝氣了（進度 ${done}/${CF.RESTORATIONS.length}）！`;
-      CF.UI.openDialogue(
-        'village_head',
-        '青葉村村長',
-        `${seasonNote} 有空別忘了打開「振興委託」領取村裡的謝禮喔！`,
-        [
-          { label: '查看振興委託與謝禮', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.openVillageQuests(); } },
-          { label: '先告辭了', onClick: () => CF.UI.closeDialogue() }
-        ]
-      );
+        : `早安啊！現在是 ${m.num}月（${m.jp}），古民家整修得越來越有朝氣了（進度 ${done}/${CF.RESTORATIONS.length}）。有什麼需要幫忙的嗎？`;
+
+      const choices = [];
+      if (unclaimed.length > 0) {
+        choices.push({
+          label: `領取謝禮（+${totalReward} 文）`,
+          primary: true,
+          onClick: () => {
+            unclaimed.forEach((q) => {
+              s.villageRewardsClaimed[q.id] = true;
+              s.coins += q.reward;
+            });
+            CF.Audio.play('restore');
+            this.spawnBurst(s.player.x, s.player.y - 16, '#ffe57f', 20);
+            this.spawnFloatingText(`+${totalReward} 文振興謝禮`, s.player.x, s.player.y - 36, '#ffe57f');
+            CF.State.save();
+            CF.UI.refreshHUD();
+            CF.UI.openDialogue(
+              'village_head',
+              '青葉村村長',
+              `這 ${totalReward} 文請收下！青葉村因為你的努力變得越來越溫暖有活力了，之後還有新的振興委託也請多指教喔！`,
+              [
+                { label: '查看振興委託', onClick: () => { CF.UI.closeDialogue(); CF.UI.openJournal('village'); } },
+                { label: '謝謝村長！', primary: true, onClick: () => CF.UI.closeDialogue() }
+              ]
+            );
+          }
+        });
+      }
+      choices.push({
+        label: '查看振興委託',
+        primary: unclaimed.length === 0,
+        onClick: () => { CF.UI.closeDialogue(); CF.UI.openJournal('village'); }
+      });
+      choices.push({
+        label: '聊聊青葉村',
+        onClick: () => {
+          const tip = !s.restorations.repair_bridge
+            ? '南邊的清溪木橋只要收集 3 份杉木柴火就能修好，過橋就能去婆婆的駄菓子屋買種子與工具喔！'
+            : !s.restorations.light_hearth
+              ? '古民家右側土間的竈門只要 2 份杉木就能生火，記得幫旁邊的陶水甕倒滿古井清泉，就能煮熱呼呼的料理！'
+              : `這個月是 ${m.num}月「${m.title}」，別忘了體驗本月的年中行事「${m.eventName}」喔！`;
+          CF.UI.openDialogue('village_head', '青葉村村長', tip, [
+            { label: '回到選單', onClick: () => this.talkVillageHead() },
+            { label: '離開', primary: true, onClick: () => CF.UI.closeDialogue() }
+          ]);
+        }
+      });
+      choices.push({ label: '離開', onClick: () => CF.UI.closeDialogue() });
+      CF.UI.openDialogue('village_head', '青葉村村長', greeting, choices);
     },
 
     talkOldLady() {
@@ -1021,14 +1134,28 @@ window.ChillFarmer = window.ChillFarmer || {};
         : s.weather === 'snow' ? '外頭下雪好冷呀，進來暖暖身子！白蘿蔔、味噌和職人銅製水壺我都備齊了喔！'
         : m.season === 'spring' ? `春暖花開的 ${m.num}月（${m.jp}），草莓苗、越光稻苗和緣廊茶道茶具正熱賣呢！`
         : m.season === 'autumn' ? `秋意正濃的 ${m.num}月（${m.jp}），紅薯種塊、大白菜和松樹盆栽都剛進貨喔！`
-        : `哎呀，是古民家的新鄰居呀！現在是 ${m.num}月（${m.jp}），當季種子、名匠竹製釣竿、茶具與和紙都備齊了，慢慢挑吧！`;
+        : `哎呀，是古民家的新鄰居呀！現在是 ${m.num}月（${m.jp}），當季種子、名匠竹製釣竿、茶具與和紙都備齊了喔！`;
       CF.UI.openDialogue(
         'old_lady',
         '駄菓子屋婆婆',
         greeting,
         [
-          { label: '逛逛駄菓子屋', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.openShop('buy'); } },
-          { label: '下次再來', onClick: () => CF.UI.closeDialogue() }
+          { label: '進入雜貨店', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.openShop('buy'); } },
+          {
+            label: '聊聊天',
+            onClick: () => {
+              const chat = m.season === 'autumn'
+                ? '秋天在東山撿到橙紅甜柿的話，可以掛在古民家緣廊的吊柿架上，吹過一夜山風就會變成超甜的吊るし柿喔！'
+                : m.season === 'summer'
+                  ? '夏天的樹幹上常有獨角仙和油蟬，帶著竹柄捕蟲網放慢腳步靠近，就不容易把牠們嚇跑啦！'
+                  : '買支「名匠竹製和竿」去清溪垂釣，拉線的綠色浮標條會變寬，更容易釣起珍貴錦鯉喔！';
+              CF.UI.openDialogue('old_lady', '駄菓子屋婆婆', chat, [
+                { label: '進入雜貨店', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.openShop('buy'); } },
+                { label: '離開', onClick: () => CF.UI.closeDialogue() }
+              ]);
+            }
+          },
+          { label: '離開', onClick: () => CF.UI.closeDialogue() }
         ]
       );
     },
@@ -1041,14 +1168,24 @@ window.ChillFarmer = window.ChillFarmer || {};
         m.num === 8 ? '夏祭人潮滿滿，正是採購鄉土特產的好時機！手邊有料理、甲蟲或寫真都可以高價交給我喔！'
         : m.num === 1 ? '新的一年也要跑遍山村收購好貨！剛上神社祈完福，順便看看你有沒有新鮮冬作或公魚？'
         : fishCount >= 3 ? `聽說你在清溪已經釣過 ${fishCount} 種魚啦？真有兩下子！農作、溪魚、柿乾和山野寫真我都公道收購喔！`
-        : `早安啊！${m.num}月（${m.jp}）的山村物產最受城裡人歡迎了，不論農作、溪魚、昆蟲或底片寫真，我都會高價收購喔！`;
+        : `早安啊！${m.num}月（${m.jp}）的山村物產最受城裡人歡迎了，不論農作、溪魚、昆蟲或底片寫真，我都高價收購喔！`;
       CF.UI.openDialogue(
         'peddler',
         '行商大叔',
         line,
         [
-          { label: '出售行囊物產', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.openShop('sell'); } },
-          { label: '再見', onClick: () => CF.UI.closeDialogue() }
+          { label: '出售物產', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.openShop('sell'); } },
+          {
+            label: '打聽山野見聞',
+            onClick: () => {
+              const tip = '聽說清溪河畔常有翠鳥停駐、東山竹林裡有狸貓出沒、西北神社偶爾還能見到夜梟！在作業台做出底片相機，拍下特寫寫真能賣好價錢呢！';
+              CF.UI.openDialogue('peddler', '行商大叔', tip, [
+                { label: '出售物產', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.openShop('sell'); } },
+                { label: '離開', onClick: () => CF.UI.closeDialogue() }
+              ]);
+            }
+          },
+          { label: '離開', onClick: () => CF.UI.closeDialogue() }
         ]
       );
     },
@@ -1066,21 +1203,30 @@ window.ChillFarmer = window.ChillFarmer || {};
       const choices = [];
       if (!s.dailyFlags.mikoBlessed) {
         choices.push({
-          label: '領受稻荷清淨祈福（+15體力）',
+          label: '領受稻荷祈福（+15體力）',
           primary: true,
           onClick: () => {
             s.dailyFlags.mikoBlessed = true;
             CF.State.recoverStamina(15);
             CF.Audio.play('bell');
             this.spawnBurst(s.player.x, s.player.y - 16, '#ffe58f', 16);
-            this.spawnFloatingText('巫女・楓 稻荷祈福 +15體力', s.player.x, s.player.y - 36, '#ffe58f');
+            this.spawnFloatingText('稻荷祈福 +15體力', s.player.x, s.player.y - 36, '#ffe58f');
             CF.State.save();
             CF.UI.closeDialogue();
             CF.UI.toast('領受巫女・楓的稻荷御幣祈福，身心舒暢（+15體力）！');
           }
         });
       }
-      choices.push({ label: '謝謝楓的關照', primary: !!s.dailyFlags.mikoBlessed, onClick: () => CF.UI.closeDialogue() });
+      choices.push({
+        label: '聊聊山村節氣',
+        primary: !!s.dailyFlags.mikoBlessed,
+        onClick: () => {
+          CF.UI.openDialogue('miko', '稻荷神社巫女・楓', `本月是「${m.num}月・${m.jp}（${m.title}）」，山村的年中行事是「${m.eventName}」。${m.eventDesc}`, [
+            { label: '離開', primary: true, onClick: () => CF.UI.closeDialogue() }
+          ]);
+        }
+      });
+      choices.push({ label: '離開', onClick: () => CF.UI.closeDialogue() });
       CF.UI.openDialogue('miko', '稻荷神社巫女・楓', lore, choices);
     },
 
@@ -1354,31 +1500,33 @@ window.ChillFarmer = window.ChillFarmer || {};
         CF.UI.toast('修繕屋頂與障子門需要：2 杉木柴火＋1 手漉和紙');
         return;
       }
+      const hr = CF.World.stations.houseRepair;
       this.startChore({
         tool: 'hammer', shortLabel: '修繕中', sfx: 'hammer', particleColor: '#f5e8cc',
-        tx: 21.3 * TILE, ty: 13.5 * TILE, duration: 1.15,
+        tx: hr.x * TILE, ty: hr.y * TILE, duration: 1.15,
         onComplete: () => {
           CF.State.addItem('wood', -2);
           CF.State.addItem('washi_paper', -1);
           this.shakeTimer = 0.16;
           CF.State.completeRestoration('repair_house');
-          this.spawnBurst(21.3 * TILE, 13.0 * TILE, '#fff5cc', 24);
+          this.spawnBurst(hr.x * TILE, (hr.y - 0.4) * TILE, '#fff5cc', 24);
         }
       });
     },
 
     interactHearth() {
       const s = CF.State.data;
+      const km = CF.World.stations.kamado;
       if (!s.restorations.light_hearth) {
         if (CF.State.getCount('wood') < 2) { CF.UI.toast('點燃土間竈門需要 2 份杉木柴火'); return; }
         this.startChore({
           tool: 'cook', shortLabel: '生火中', sfx: 'cook', particleColor: '#ff9d3b',
-          tx: 18.1 * TILE, ty: 10.4 * TILE, duration: 0.9,
+          tx: km.x * TILE, ty: km.y * TILE, duration: 0.9,
           onComplete: () => {
             CF.State.addItem('wood', -2);
             s.hearthFuel = Math.min(s.maxHearthFuel, Math.max(s.hearthFuel, 5));
             CF.State.completeRestoration('light_hearth');
-            this.spawnBurst(18.1 * TILE, 10.4 * TILE, '#ffb74d', 20);
+            this.spawnBurst(km.x * TILE, km.y * TILE, '#ffb74d', 20);
             CF.UI.toast('竈門與圍爐裏燃起暖火！記得幫旁邊的水甕倒滿山泉就能烹煮熱食！');
           }
         });
@@ -1389,6 +1537,7 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     interactWaterJar() {
       const s = CF.State.data;
+      const wj = CF.World.stations.waterJar;
       if (s.kamadoWater >= s.maxKamadoWater) {
         CF.UI.toast(`土間水甕已裝滿山泉水（${s.kamadoWater}/${s.maxKamadoWater}），可直接至竈門料理！`);
         return;
@@ -1399,12 +1548,12 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
       this.startChore({
         tool: 'watering_can', shortLabel: '倒水中', sfx: 'water', particleColor: '#7ad6f5',
-        tx: 19.5 * TILE, ty: 10.4 * TILE, duration: 0.55,
+        tx: wj.x * TILE, ty: wj.y * TILE, duration: 0.55,
         onComplete: () => {
           s.water = Math.max(0, s.water - 1);
           s.kamadoWater = Math.min(s.maxKamadoWater, s.kamadoWater + 3);
           s.kamadoWaterFilled = s.kamadoWater > 0;
-          this.spawnFloatingText(`水甕山泉 ${s.kamadoWater}/${s.maxKamadoWater}`, 19.5 * TILE, 9.6 * TILE, '#9ee8ff');
+          this.spawnFloatingText(`水甕山泉 ${s.kamadoWater}/${s.maxKamadoWater}`, wj.x * TILE, (wj.y - 0.8) * TILE, '#9ee8ff');
           CF.UI.toast(`已將古井清泉倒入土間水甕（${s.kamadoWater}/${s.maxKamadoWater}）`);
           CF.State.save();
         }
@@ -1676,90 +1825,236 @@ window.ChillFarmer = window.ChillFarmer || {};
       CF.State.save();
     },
 
-    // --- Fishing Minigame ---
+    // --- Authentic Stardew Valley Vertical Fishing Minigame ---
+
+    rollSeasonalFish() {
+      const s = CF.State.data;
+      const month = CF.MONTHS[s.monthIndex];
+      const pool = (CF.SEASONAL_FISH && CF.SEASONAL_FISH[month.season]) || CF.SEASONAL_FISH.spring;
+      let totalW = 0;
+      const rareMult = (s.tanabataWish === 'fishing' ? 1.6 : 1) * (s.upgrades.bamboo_rod ? 1.45 : 1);
+      pool.forEach((e) => { totalW += (e.id === 'koi_red' || e.id === 'koi_gold') ? e.weight * rareMult : e.weight; });
+      let roll = Math.random() * totalW;
+      let fishId = pool[0].id;
+      for (let i = 0; i < pool.length; i++) {
+        const w = (pool[i].id === 'koi_red' || pool[i].id === 'koi_gold') ? pool[i].weight * rareMult : pool[i].weight;
+        roll -= w;
+        if (roll <= 0) { fishId = pool[i].id; break; }
+      }
+      const profiles = {
+        wakasagi: { pattern: 'smooth', speed: 0.36, agility: 1.5, drain: 0.13 },
+        ayu:      { pattern: 'smooth', speed: 0.44, agility: 1.35, drain: 0.14 },
+        carp:     { pattern: 'smooth', speed: 0.48, agility: 1.25, drain: 0.145 },
+        yamame:   { pattern: 'mixed',  speed: 0.62, agility: 1.05, drain: 0.155 },
+        salmon:   { pattern: 'mixed',  speed: 0.68, agility: 0.95, drain: 0.16 },
+        iwana:    { pattern: 'dart',   speed: 0.84, agility: 0.78, drain: 0.17 },
+        koi_red:  { pattern: 'dart',   speed: 0.88, agility: 0.72, drain: 0.175 },
+        koi_gold: { pattern: 'boss',   speed: 1.02, agility: 0.62, drain: 0.185 }
+      };
+      return { fishId, profile: profiles[fishId] || profiles.ayu };
+    },
 
     startFishing() {
       if (!CF.State.spendStamina(5)) return this.warnTired();
       const s = CF.State.data;
       s.player.dir = 'down';
+      this.fishHolding = false;
+      const rolled = this.rollSeasonalFish();
+      const hasTreasure = Math.random() < 0.28;
       s.fishing = {
-        active: true, state: 'waiting',
-        waitTimer: 1.1 + Math.random() * 1.5,
-        biteTimer: 3.4,
+        active: true,
+        state: 'waiting', // waiting -> bite -> reeling
+        waitTimer: 1.0 + Math.random() * 1.4,
+        biteTimer: 2.4,
         bobberX: 16.5 * TILE + (Math.random() * 14 - 7),
         bobberY: 26.5 * TILE,
-        zoneStart: s.upgrades.bamboo_rod ? (0.30 + Math.random() * 0.22) : (0.34 + Math.random() * 0.24),
-        zoneWidth: s.upgrades.bamboo_rod ? 0.36 : 0.26,
-        markerPos: 0.1, markerDir: 1
+        // Stardew vertical bar state (0 = bottom, 1 = top)
+        fishId: rolled.fishId,
+        profile: rolled.profile,
+        barHeight: s.upgrades.bamboo_rod ? 0.36 : 0.28,
+        barPos: 0.12,
+        barVel: 0,
+        fishPos: 0.32,
+        fishTarget: 0.52,
+        fishTimer: 0.8,
+        progress: 0.28,
+        catching: false,
+        tickTimer: 0,
+        hasTreasure,
+        treasurePos: 0.22 + Math.random() * 0.56,
+        treasureProgress: 0,
+        treasureCaught: false
       };
       CF.Audio.play('cast');
       CF.UI.updateActionFAB(null, null);
       CF.UI.updateFishingUI(s.fishing);
     },
 
-    updateFishing(dt) {
+    handleFishingPress() {
       const f = CF.State.data.fishing;
       if (!f || !f.active) return;
       if (f.state === 'waiting') {
-        f.waitTimer -= dt;
-        f.markerPos = 0.5 + Math.sin(this.timeSec * 2) * 0.08;
-        if (f.waitTimer <= 0) {
-          f.state = 'bite'; f.markerPos = 0.08; f.markerDir = 1;
-          CF.Audio.play('bite');
-          this.spawnBurst(f.bobberX, f.bobberY, '#ffffff', 12);
-        }
-      } else {
-        f.markerPos += f.markerDir * dt * 0.9;
-        if (f.markerPos >= 0.96) { f.markerPos = 0.96; f.markerDir = -1; }
-        if (f.markerPos <= 0.04) { f.markerPos = 0.04; f.markerDir = 1; }
-        f.biteTimer -= dt;
-        if (f.biteTimer <= 0) { CF.UI.toast('魚兒游走了'); this.cancelFishing(); return; }
+        CF.UI.toast('魚兒還沒咬鉤，看見驚嘆號「！」再拉竿！');
+        this.cancelFishing();
+        return;
       }
-      CF.UI.updateFishingUI(f);
+      if (f.state === 'bite') {
+        f.state = 'reeling';
+        f.barPos = Math.max(0, Math.min(1 - f.barHeight, f.fishPos - f.barHeight * 0.45));
+        f.barVel = 0.25;
+        CF.Audio.play('bite');
+        this.spawnBurst(f.bobberX, f.bobberY, '#bfefff', 14);
+        CF.UI.updateFishingUI(f);
+      }
     },
 
     reelFishing() {
+      this.handleFishingPress();
+    },
+
+    updateFishing(dt) {
       const s = CF.State.data;
       const f = s.fishing;
       if (!f || !f.active) return;
-      if (f.state === 'waiting') { CF.UI.toast('等魚兒咬鉤再拉竿！'); this.cancelFishing(); return; }
-      if (f.markerPos >= f.zoneStart && f.markerPos <= f.zoneStart + f.zoneWidth) {
-        const month = CF.MONTHS[s.monthIndex];
-        const pool = (CF.SEASONAL_FISH && CF.SEASONAL_FISH[month.season]) || CF.SEASONAL_FISH.spring;
-        let totalW = 0;
-        const rareMult = (s.tanabataWish === 'fishing' ? 1.6 : 1) * (s.upgrades.bamboo_rod ? 1.45 : 1);
-        pool.forEach((e) => { totalW += (e.id === 'koi_red' || e.id === 'koi_gold') ? e.weight * rareMult : e.weight; });
-        let roll = Math.random() * totalW;
-        let fishId = pool[0].id;
-        for (let i = 0; i < pool.length; i++) {
-          const w = (pool[i].id === 'koi_red' || pool[i].id === 'koi_gold') ? pool[i].weight * rareMult : pool[i].weight;
-          roll -= w;
-          if (roll <= 0) { fishId = pool[i].id; break; }
-        }
-        const item = CF.ITEMS[fishId];
-        const minCm = item.minCm || 16;
-        const maxCm = item.maxCm || 36;
-        const luckBoost = (s.tanabataWish === 'fishing' ? 0.18 : 0) + (s.upgrades.bamboo_rod ? 0.15 : 0);
-        const sizeCm = Number((minCm + Math.min(1, Math.random() + luckBoost) * (maxCm - minCm)).toFixed(1));
-        if (!s.fishRecords) s.fishRecords = {};
-        const isRecord = !s.fishRecords[fishId] || sizeCm > s.fishRecords[fishId];
-        if (isRecord) s.fishRecords[fishId] = sizeCm;
 
-        CF.State.addItem(fishId, 1);
-        s.stats.fishCaught += 1;
-        CF.Audio.play('catch');
-        this.shakeTimer = 0.16;
-        this.spawnBurst(f.bobberX, f.bobberY, '#9ee8ff', 18);
-        this.spawnFloatingText(`釣到 ${item.name} ${sizeCm}cm！`, s.player.x, s.player.y - 36, '#9ee8ff');
-        CF.UI.toast(`釣起 ${sizeCm}cm 的「${item.name}」${isRecord ? '（新紀錄！）' : ''}`);
-        CF.State.save();
-      } else {
-        CF.UI.toast('差一點點，看準綠區再收竿！');
+      if (f.state === 'waiting') {
+        f.waitTimer -= dt;
+        if (f.waitTimer <= 0) {
+          f.state = 'bite';
+          f.biteTimer = 2.4;
+          CF.Audio.play('bite');
+          this.spawnBurst(f.bobberX, f.bobberY, '#ffffff', 12);
+        }
+        CF.UI.updateFishingUI(f);
+        return;
       }
+
+      if (f.state === 'bite') {
+        f.biteTimer -= dt;
+        if (f.biteTimer <= 0) {
+          CF.UI.toast('魚兒咬鉤後游走了…');
+          this.cancelFishing();
+          return;
+        }
+        CF.UI.updateFishingUI(f);
+        return;
+      }
+
+      // Phase 3: Stardew Valley Vertical Catch-Bar Physics!
+      const holding = !!this.fishHolding;
+      if (holding) {
+        f.barVel += 2.65 * dt;
+      } else {
+        f.barVel -= 2.25 * dt;
+      }
+      f.barVel = Math.max(-1.55, Math.min(1.55, f.barVel));
+      f.barPos += f.barVel * dt;
+
+      // Soft bottom bounce & top clamp (iconic Stardew feel!)
+      if (f.barPos <= 0) {
+        f.barPos = 0;
+        if (f.barVel < -0.22) f.barVel = -f.barVel * 0.34;
+        else f.barVel = 0;
+      } else if (f.barPos >= 1 - f.barHeight) {
+        f.barPos = 1 - f.barHeight;
+        if (f.barVel > 0) f.barVel = 0;
+      }
+
+      // Species-specific Fish AI movement
+      const prof = f.profile;
+      f.fishTimer -= dt;
+      if (f.fishTimer <= 0 || Math.abs(f.fishTarget - f.fishPos) < 0.03) {
+        if (prof.pattern === 'smooth') {
+          f.fishTarget = Math.max(0.08, Math.min(0.92, f.fishPos + (Math.random() - 0.5) * 0.45));
+          f.fishTimer = prof.agility * (0.7 + Math.random() * 0.8);
+        } else if (prof.pattern === 'mixed') {
+          f.fishTarget = 0.08 + Math.random() * 0.84;
+          f.fishTimer = prof.agility * (0.55 + Math.random() * 0.85);
+        } else {
+          // dart / boss: sharper vertical leaps across the column
+          const leap = (Math.random() > 0.5 ? 1 : -1) * (0.28 + Math.random() * 0.45);
+          f.fishTarget = Math.max(0.06, Math.min(0.94, f.fishPos + leap));
+          if (Math.abs(f.fishTarget - f.fishPos) < 0.14) f.fishTarget = f.fishPos > 0.5 ? 0.14 : 0.86;
+          f.fishTimer = prof.agility * (0.45 + Math.random() * 0.65);
+        }
+      }
+      const diff = f.fishTarget - f.fishPos;
+      const maxStep = prof.speed * dt;
+      f.fishPos += Math.sign(diff) * Math.min(Math.abs(diff), maxStep);
+      f.fishPos = Math.max(0.05, Math.min(0.95, f.fishPos));
+
+      // Overlap check (with small forgiving 0.025 margin for crisp tactile feel)
+      const inBar = f.fishPos >= (f.barPos - 0.028) && f.fishPos <= (f.barPos + f.barHeight + 0.028);
+      f.catching = inBar;
+      if (inBar) {
+        f.progress = Math.min(1, f.progress + 0.27 * dt);
+        f.tickTimer += dt;
+        if (f.tickTimer >= 0.26) {
+          f.tickTimer = 0;
+          CF.Audio.play('ui');
+        }
+      } else {
+        const drainRate = prof.drain * (s.upgrades.bamboo_rod ? 0.82 : 1.0);
+        f.progress = Math.max(0, f.progress - drainRate * dt);
+      }
+
+      // Bonus Treasure Chest tracking
+      if (f.hasTreasure && !f.treasureCaught) {
+        const inChest = f.treasurePos >= (f.barPos - 0.02) && f.treasurePos <= (f.barPos + f.barHeight + 0.02);
+        if (inChest) {
+          f.treasureProgress = Math.min(1, f.treasureProgress + 0.44 * dt);
+          if (f.treasureProgress >= 1) {
+            f.treasureCaught = true;
+            CF.Audio.play('bell');
+            this.spawnBurst(f.bobberX, f.bobberY, '#ffe26a', 14);
+          }
+        } else {
+          f.treasureProgress = Math.max(0, f.treasureProgress - 0.16 * dt);
+        }
+      }
+
+      CF.UI.updateFishingUI(f);
+
+      if (f.progress >= 1) {
+        this.completeFishingCatch(f);
+      } else if (f.progress <= 0) {
+        CF.UI.toast('魚兒掙脫魚線游走了！');
+        this.cancelFishing();
+      }
+    },
+
+    completeFishingCatch(f) {
+      const s = CF.State.data;
+      const fishId = f.fishId;
+      const item = CF.ITEMS[fishId];
+      const minCm = item.minCm || 16;
+      const maxCm = item.maxCm || 36;
+      const luckBoost = (s.tanabataWish === 'fishing' ? 0.18 : 0) + (s.upgrades.bamboo_rod ? 0.15 : 0);
+      const sizeCm = Number((minCm + Math.min(1, Math.random() + luckBoost) * (maxCm - minCm)).toFixed(1));
+      if (!s.fishRecords) s.fishRecords = {};
+      const isRecord = !s.fishRecords[fishId] || sizeCm > s.fishRecords[fishId];
+      if (isRecord) s.fishRecords[fishId] = sizeCm;
+
+      CF.State.addItem(fishId, 1);
+      s.stats.fishCaught += 1;
+      let bonusText = '';
+      if (f.treasureCaught) {
+        const bonusCoins = 25 + Math.floor(Math.random() * 21);
+        s.coins += bonusCoins;
+        CF.State.addItem('koi_food', 1);
+        bonusText = ` ＋ 寶箱 ${bonusCoins}文與錦鯉飼料！`;
+      }
+      CF.Audio.play('catch');
+      this.shakeTimer = 0.16;
+      this.spawnBurst(f.bobberX, f.bobberY, '#9ee8ff', 20);
+      this.spawnFloatingText(`釣起 ${item.name} ${sizeCm}cm！`, s.player.x, s.player.y - 36, '#9ee8ff');
+      CF.UI.toast(`釣起 ${sizeCm}cm 的「${item.name}」${isRecord ? '（新紀錄！）' : ''}${bonusText}`);
+      CF.State.save();
       this.cancelFishing();
     },
 
     cancelFishing() {
+      this.fishHolding = false;
       CF.State.data.fishing = { active: false };
       CF.UI.updateFishingUI(CF.State.data.fishing);
       CF.UI.refreshHUD();
@@ -1903,8 +2198,9 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       CF.Renderer.drawWorld(ctx, s, this.camX, this.camY, this.viewW, this.viewH, this.zoom, this.timeSec);
 
-      // World-space drifting cloud shadows (anchored to the ground, NEVER moving with camera!)
+      // World-space drifting cloud shadows & ground/water rain splashes (anchored to world!)
       CF.Terrain.drawCloudShadows(ctx, this.timeSec, s.weather);
+      CF.Terrain.drawRainSplashes(ctx, s, this.camX, this.camY, this.viewW, this.viewH, this.zoom, this.timeSec);
 
       // Ambient & burst particles
       const isEvening = s.timeMinutes >= 960;
@@ -1940,71 +2236,71 @@ window.ChillFarmer = window.ChillFarmer || {};
         ctx.globalAlpha = 1;
       });
 
-      // Subtle Washi Nameplates + Village Head Reward Beacon + Unified Interactable Indicator!
-      if (this.started && !CF.UI.dialogueOpen) {
-        const st = CF.World.stations;
+      // Clean World Overlays: NO permanent NPC/Pet name clutter!
+      // Only show (1) a subtle diegetic golden "!" seal above Village Head when intro/rewards await,
+      // and (2) a unified handcrafted Washi interaction bubble above the currently targeted interactable.
+      if (this.started && !CF.UI.dialogueOpen && !CF.UI.modalOpen) {
         const npcs = CF.World.getNpcPositions(s);
         const unclaimedCnt = CF.State.getUnclaimedVillageQuests().length;
-        const labels = [
-          { text: unclaimedCnt > 0 ? `村長（可領獎!）` : '村長', x: npcs.villageHead.x, y: npcs.villageHead.y - 44, reward: unclaimedCnt > 0 },
-          { text: '駄菓子屋婆婆', x: npcs.oldLady.x, y: npcs.oldLady.y - 44 },
-          { text: '行商大叔', x: npcs.peddler.x, y: npcs.peddler.y - 44 },
-          { text: '巫女・楓', x: npcs.miko.x, y: npcs.miko.y - 44 },
-          { text: s.dog.adopted ? '小豆' : '紙箱小柴犬', x: s.dog.x, y: s.dog.y - (s.dog.adopted ? 40 : 38) },
-          { text: s.cat.befriended ? '小花' : '三花貓', x: s.cat.x, y: s.cat.y - 34 }
-        ];
-        if (!s.restorations.repair_bridge) {
-          labels.push({ text: '斷裂木橋（需3杉木）', x: st.bridgeRepair.x * TILE, y: 24.4 * TILE });
-        }
-        ctx.font = 'bold 13px "Noto Sans TC", sans-serif';
-        ctx.textAlign = 'center';
-        labels.forEach((lb) => {
-          const lx = (lb.x - this.camX) * this.zoom;
-          const ly = (lb.y - this.camY) * this.zoom;
-          if (lx > 40 && lx < this.viewW - 40 && ly > 66 && ly < this.viewH - 110) {
-            const w = ctx.measureText(lb.text).width + 14;
-            ctx.fillStyle = lb.reward ? 'rgba(184, 61, 46, 0.94)' : 'rgba(42, 28, 18, 0.82)';
-            ctx.beginPath(); ctx.roundRect(lx - w / 2, ly - 13, w, 20, 5); ctx.fill();
-            if (lb.reward) {
-              ctx.strokeStyle = '#ffe57f';
-              ctx.lineWidth = 1.5;
-              ctx.stroke();
-            }
-            ctx.fillStyle = lb.reward ? '#fff8d6' : '#fbf4e3';
-            ctx.fillText(lb.text, lx, ly + 1);
+        const tgt = s.activeTarget;
+        const targetingVH = tgt && tgt.shortLabel === '交談' && tgt.wx === npcs.villageHead.x;
+
+        if ((unclaimedCnt > 0 || s.storyStep === 0) && !targetingVH) {
+          const bob = Math.sin(this.timeSec * 4.5) * 3;
+          const qx = Math.round((npcs.villageHead.x - this.camX) * this.zoom);
+          const qy = Math.round((npcs.villageHead.y - 54 - this.camY) * this.zoom + bob);
+          if (qx > 24 && qx < this.viewW - 24 && qy > 54 && qy < this.viewH - 110) {
+            ctx.save();
+            // Handcrafted vermilion/gold hanko diamond "!" quest marker
+            ctx.fillStyle = '#3b2416';
+            ctx.beginPath(); ctx.arc(qx, qy, 12, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = unclaimedCnt > 0 ? '#c44230' : '#e5b13a';
+            ctx.beginPath(); ctx.arc(qx, qy, 9.8, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#fff5cc';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+            ctx.fillStyle = '#fffdf5';
+            ctx.font = '900 13px "Noto Sans TC", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('!', qx, qy + 4.5);
+            ctx.restore();
           }
-        });
+        }
 
         // Unified 16-bit Washi Interaction Indicator above EVERY active interactable target!
-        const tgt = s.activeTarget;
-        if (tgt && tgt.priority > 1 && !s.activeChore && !CF.UI.modalOpen && tgt.wx !== undefined) {
-          const bob = Math.sin(this.timeSec * 6) * 3;
+        if (tgt && tgt.priority > 1 && !s.activeChore && !(s.fishing && s.fishing.active) && tgt.wx !== undefined) {
+          const bob = Math.sin(this.timeSec * 5.2) * 2.5;
           const sx = Math.round((tgt.wx - this.camX) * this.zoom);
-          const sy = Math.round((tgt.wy - this.camY) * this.zoom - 12 + bob);
+          const sy = Math.round((tgt.wy - this.camY) * this.zoom - 10 + bob);
           if (sx > 30 && sx < this.viewW - 30 && sy > 58 && sy < this.viewH - 110) {
             const tag = tgt.shortLabel || '互動';
             ctx.font = 'bold 13px "Noto Sans TC", sans-serif';
-            const pw = Math.max(46, Math.ceil(ctx.measureText(tag).width) + 18);
-            const ph = 22;
+            const pw = Math.max(48, Math.ceil(ctx.measureText(tag).width) + 20);
+            const ph = 24;
             const rx = sx - pw / 2;
             const ry = sy - ph;
-            // Warm cedar outline + cream Washi pill
-            ctx.fillStyle = '#3b281c';
-            ctx.beginPath(); ctx.roundRect(rx - 2, ry - 2, pw + 4, ph + 4, 7); ctx.fill();
-            ctx.fillStyle = '#fff8e2';
-            ctx.beginPath(); ctx.roundRect(rx, ry, pw, ph, 5); ctx.fill();
-            ctx.strokeStyle = '#d99e32';
-            ctx.lineWidth = 1.6;
+            ctx.save();
+            // Drop shadow
+            ctx.fillStyle = 'rgba(28, 18, 10, 0.34)';
+            ctx.beginPath(); ctx.roundRect(rx - 1, ry + 2, pw + 2, ph + 2, 7); ctx.fill();
+            // Warm cedar border + cream Washi body
+            ctx.fillStyle = '#3b2416';
+            ctx.beginPath(); ctx.roundRect(rx - 2, ry - 2, pw + 4, ph + 4, 8); ctx.fill();
+            ctx.fillStyle = '#fbf4e2';
+            ctx.beginPath(); ctx.roundRect(rx, ry, pw, ph, 6); ctx.fill();
+            ctx.strokeStyle = '#c99744';
+            ctx.lineWidth = 1.4;
             ctx.stroke();
-            // Golden downward pointer chevron
-            ctx.fillStyle = '#3b281c';
-            ctx.beginPath(); ctx.moveTo(sx, sy + 9); ctx.lineTo(sx - 7, sy + 1); ctx.lineTo(sx + 7, sy + 1); ctx.closePath(); ctx.fill();
-            ctx.fillStyle = '#f5c542';
-            ctx.beginPath(); ctx.moveTo(sx, sy + 7); ctx.lineTo(sx - 5, sy + 1); ctx.lineTo(sx + 5, sy + 1); ctx.closePath(); ctx.fill();
+            // Small downward tail
+            ctx.fillStyle = '#3b2416';
+            ctx.beginPath(); ctx.moveTo(sx, sy + 8); ctx.lineTo(sx - 6, sy + 1); ctx.lineTo(sx + 6, sy + 1); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#fbf4e2';
+            ctx.beginPath(); ctx.moveTo(sx, sy + 5.5); ctx.lineTo(sx - 4.2, sy + 0.5); ctx.lineTo(sx + 4.2, sy + 0.5); ctx.closePath(); ctx.fill();
             // Crisp dark-ink label
             ctx.fillStyle = '#362215';
             ctx.textAlign = 'center';
-            ctx.fillText(tag, sx, ry + 15.5);
+            ctx.fillText(tag, sx, ry + 16.5);
+            ctx.restore();
           }
         }
       }

@@ -26,7 +26,9 @@ window.ChillFarmer = window.ChillFarmer || {};
   // Exact tile rects matching our high-res generated sprites (TILE = 32px)
   CF.HOUSE_RECT = { x1: 16, y1: 7, x2: 26, y2: 14 }; // 11x8 tiles (352x256px)
   CF.FARM_RECT = { x1: 13, y1: 17, x2: 19, y2: 20 };  // 7x4 farmable bed
-  CF.POND_RECT = { x1: 24, y1: 17, x2: 28, y2: 20 };  // 5x4 Koi pond
+  CF.POND_RECT = { x1: 24, y1: 17, x2: 28, y2: 20 };  // 5x4 Koi pond tile region
+  // Exact visible stone-rim ellipse of pond_restored.png / pond_dry.png (drawn at 758,538 180x140, bbox 8..172, 13..131)
+  CF.POND_ELLIPSE = { cx: 848, cy: 610, rx: 77, ry: 53 };
 
   function createWorldData() {
     const tiles = [];
@@ -117,17 +119,17 @@ window.ChillFarmer = window.ChillFarmer || {};
       { x: 40, y: 18, kind: 'bamboo' }
     ];
 
-    // Exact aligned stations matching the painted objects in kominka_interior.png & hero buildings!
+    // Exact aligned stations matching the cohesive kominka_interior.png (LEFT = Tatami, RIGHT = Doma!) & hero buildings!
     const stations = {
-      kamado: { x: 18.1, y: 10.4, name: '土間竈門灶台' },
-      waterJar: { x: 19.2, y: 10.4, name: '土間水甕' },
-      workbench: { x: 20.1, y: 10.4, name: '木工作業台' },
-      stoneMill: { x: 17.2, y: 12.1, name: '脫穀石臼' },
-      irori: { x: 23.0, y: 11.4, name: '和室圍爐裏' },
-      futon: { x: 24.9, y: 10.8, name: '和式床鋪' },
-      engawaSeat: { x: 23.2, y: 13.7, name: '古民家緣廊' },
-      dryingRack: { x: 19.6, y: 13.6, name: '緣廊吊柿架' },
-      houseRepair: { x: 21.3, y: 13.8, name: '古民家障子與屋頂' },
+      kamado: { x: 23.35, y: 10.75, name: '土間竈門灶台' },
+      waterJar: { x: 24.95, y: 10.65, name: '土間水甕' },
+      workbench: { x: 25.15, y: 11.75, name: '木工作業台' },
+      stoneMill: { x: 23.0, y: 12.45, name: '脫穀石臼' },
+      irori: { x: 19.95, y: 11.72, name: '和室圍爐裏' },
+      futon: { x: 18.0, y: 10.75, name: '和式床鋪' },
+      engawaSeat: { x: 21.2, y: 13.6, name: '古民家緣廊' },
+      dryingRack: { x: 19.3, y: 13.55, name: '緣廊吊柿架' },
+      houseRepair: { x: 23.6, y: 13.7, name: '古民家障子與屋頂' },
       well: { x: 21.5, y: 18.0, name: '庭院古井' },
       pond: { x: 26.0, y: 18.5, name: '庭院錦鯉池' },
       flagpole: { x: 29.5, y: 14.5, name: '庭院旗桿' },
@@ -172,7 +174,8 @@ window.ChillFarmer = window.ChillFarmer || {};
     function isSolidTile(tx, ty, state) {
       if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return true;
       const t = tiles[ty][tx];
-      if (t === T.WATER || t === T.WATERFALL || t === T.CLIFF || t === T.POND) return true;
+      // Note: T.POND uses exact curved stone-rim ellipse collision inside collidesWorldRect() instead of a blocky rectangle!
+      if (t === T.WATER || t === T.WATERFALL || t === T.CLIFF) return true;
 
       // Broken bridge blocks crossing until repaired
       if (t === T.BRIDGE && ty >= 25 && ty <= 26 && state && !state.restorations.repair_bridge) return true;
@@ -189,14 +192,13 @@ window.ChillFarmer = window.ChillFarmer || {};
       if (ty >= 28 && ty <= 30 && tx >= 14 && tx <= 20) return true;
       if (ty >= 28 && ty <= 30 && tx >= 27 && tx <= 33) return true;
 
-      // Well basin (y=17 matches painted stone curb!) & Irori pit solid center
+      // Well basin (y=17 matches painted stone curb!)
       if (tx === 21 && ty === 17) return true;
-      if (tx === 23 && ty === 11) return true;
 
       return false;
     }
 
-    // Pixel-accurate solid footprint check matching actual visible bases of buildings, trees, lanterns, benches, well & props!
+    // Pixel-accurate solid footprint check matching actual visible bases of buildings, pond ellipse, trees, lanterns, benches, well & props!
     function collidesWorldRect(x1, y1, x2, y2, state) {
       const T = CF.TILE;
       // 1. Check tile grid barriers at all 4 corners
@@ -206,6 +208,19 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
 
       const hit = (bx1, by1, bx2, by2) => x1 < bx2 && x2 > bx1 && y1 < by2 && y2 > by1;
+
+      // 1b. Koi Pond exact curved stone-rim ellipse (zero invisible grass corners, zero rock clipping!)
+      const pe = CF.POND_ELLIPSE;
+      const nearX = Math.max(x1, Math.min(pe.cx, x2));
+      const nearY = Math.max(y1, Math.min(pe.cy, y2));
+      const edx = (nearX - pe.cx) / pe.rx;
+      const edy = (nearY - pe.cy) / pe.ry;
+      if (edx * edx + edy * edy < 1) return true;
+
+      // 1c. Kominka interior solid fixtures (matching exact cutaway art: left Irori pit, right Kamado & Workbench)
+      if (hit(19.18 * T, 11.22 * T, 20.72 * T, 12.12 * T)) return true; // Sunken Irori hearth pit
+      if (hit(22.72 * T, 9.95 * T, 23.95 * T, 10.95 * T)) return true;  // Kamado stove body
+      if (hit(24.78 * T, 11.22 * T, 25.68 * T, 11.88 * T)) return true; // Carpentry workbench
 
       // 2. Building lower wall skirts matching exact visual widths (leaving porch steps & NPCs fully reachable!)
       if (hit(14.3 * T, 28.0 * T, 20.7 * T, 31.35 * T)) return true; // Dagashiya walls
