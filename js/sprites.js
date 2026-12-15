@@ -21,24 +21,12 @@ window.ChillFarmer = window.ChillFarmer || {};
     tree_maple_spring: 'assets/tree_maple_spring.png',
     tree_maple_autumn: 'assets/tree_maple_autumn.png',
     tree_maple_winter: 'assets/tree_maple_winter.png',
+    tree_pine_green: 'assets/tree_pine_green.png',
+    tree_pine_winter: 'assets/tree_pine_winter.png',
     tree_bamboo: 'assets/tree_bamboo.png',
-    // Baked 16-bit characters & pets
-    char_player_down_0: 'assets/char_player_down_0.png',
-    char_player_down_1: 'assets/char_player_down_1.png',
-    char_player_down_3: 'assets/char_player_down_3.png',
-    char_player_up_0: 'assets/char_player_up_0.png',
-    char_player_up_1: 'assets/char_player_up_1.png',
-    char_player_up_3: 'assets/char_player_up_3.png',
-    char_player_left_0: 'assets/char_player_left_0.png',
-    char_player_left_1: 'assets/char_player_left_1.png',
-    char_player_left_3: 'assets/char_player_left_3.png',
-    char_player_right_0: 'assets/char_player_right_0.png',
-    char_player_right_1: 'assets/char_player_right_1.png',
-    char_player_right_3: 'assets/char_player_right_3.png',
-    char_player_rain_down: 'assets/char_player_rain_down.png',
-    char_player_rain_up: 'assets/char_player_rain_up.png',
-    char_player_rain_left: 'assets/char_player_rain_left.png',
-    char_player_rain_right: 'assets/char_player_rain_right.png',
+    // Real Nano Banana sliced 16-bit characters & pets!
+    char_player: 'assets/char_player.png',
+    char_player_flip: 'assets/char_player_flip.png',
     char_village_head: 'assets/char_village_head.png',
     char_old_lady: 'assets/char_old_lady.png',
     char_peddler: 'assets/char_peddler.png',
@@ -74,7 +62,7 @@ window.ChillFarmer = window.ChillFarmer || {};
   Object.entries(ASSET_URLS).forEach(([key, url]) => {
     const im = new Image();
     im.onload = () => { loadedCount++; };
-    im.src = url + '?v=7';
+    im.src = url + '?v=8';
     IMGS[key] = im;
   });
 
@@ -187,8 +175,8 @@ window.ChillFarmer = window.ChillFarmer || {};
         });
       });
 
-      // Wooden Signposts (16-bit pitched-cap signpost PNG!)
-      [{ x: 10.6, y: 14.4 }, { x: 32.5, y: 14.4 }, { x: 22.0, y: 22.2 }, { x: 25.6, y: 31.4 }].forEach((sg) => {
+      // Wooden Signposts (positioned cleanly with zero overlap on lanterns or NPCs!)
+      [{ x: 10.6, y: 14.4 }, { x: 32.5, y: 14.4 }, { x: 20.6, y: 22.0 }, { x: 25.4, y: 29.4 }].forEach((sg) => {
         drawables.push({
           y: (sg.y + 0.7) * TILE,
           draw: () => this.drawSpriteBottom(ctx, 'prop_signpost', (sg.x + 0.5) * TILE, (sg.y + 0.85) * TILE, 34, true)
@@ -334,29 +322,43 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     drawNPC(ctx, key, cx, cy, timeSec, phase) {
       const breathe = Math.sin(timeSec * 2.5 + phase) > 0.4 ? -1 : 0;
-      this.drawSpriteBottom(ctx, key, cx, cy + 7 + breathe, 36, true);
+      if (!isReady(key)) return;
+      const im = IMGS[key];
+      const h = 50;
+      const w = Math.round(im.naturalWidth * (h / im.naturalHeight));
+      softShadow(ctx, cx, cy + 5, 13, 5, 0.24);
+      ctx.drawImage(im, Math.round(cx - w / 2), Math.round(cy + 7 + breathe - h), w, h);
     },
 
     drawPlayerSprite(ctx, p, activeChore, raining, fishing, timeSec) {
-      let key;
+      const key = p.dir === 'right' ? 'char_player_flip' : 'char_player';
+      if (!isReady(key)) return;
+      const im = IMGS[key];
+      const h = 52;
+      const w = Math.round(im.naturalWidth * (h / im.naturalHeight));
+      const walkBob = p.moving ? Math.abs(Math.sin(timeSec * 12)) * 3.5 : 0;
+      const walkTilt = p.moving ? Math.sin(timeSec * 12) * 0.06 : 0;
+      const sitOff = p.sitting ? 4 : 0;
+
+      softShadow(ctx, p.x, p.y + 5, 14, 5, 0.25);
+      ctx.save();
+      ctx.translate(Math.round(p.x), Math.round(p.y + 7 + sitOff - walkBob));
+      if (walkTilt !== 0) ctx.rotate(walkTilt);
+      ctx.drawImage(im, Math.round(-w / 2), -h, w, h);
+      // Rainy-day woven bamboo umbrella / hat tint shimmer when outdoors in rain
       if (raining) {
-        key = `char_player_rain_${p.dir}`;
-      } else {
-        let frame = 0;
-        if (p.moving) {
-          const cycle = Math.floor(timeSec * 8) % 4;
-          frame = cycle === 1 ? 1 : cycle === 3 ? 3 : 0;
-        }
-        key = `char_player_${p.dir}_${frame}`;
+        ctx.fillStyle = 'rgba(218, 188, 114, 0.22)';
+        ctx.beginPath();
+        ctx.arc(0, -h + 12, 16, Math.PI, 0);
+        ctx.fill();
       }
-      const sitOff = p.sitting ? 3 : 0;
-      this.drawSpriteBottom(ctx, key, p.x, p.y + 7 + sitOff, 36, true);
+      ctx.restore();
 
       // Animated Held Tool during Chores!
       if (activeChore) {
         const swing = Math.sin(timeSec * 16);
-        const tx = p.dir === 'left' ? p.x - 16 : p.dir === 'right' ? p.x + 12 : p.x + 10;
-        const ty = p.dir === 'up' ? p.y - 22 : p.y - 12;
+        const tx = p.dir === 'left' ? p.x - 16 : p.dir === 'right' ? p.x + 14 : p.x + 12;
+        const ty = p.dir === 'up' ? p.y - 24 : p.y - 14;
         ctx.save();
         ctx.translate(tx, ty);
         ctx.rotate(swing * 0.78);
@@ -378,7 +380,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         }
         ctx.restore();
       } else if (fishing) {
-        px(ctx, p.x + 8, p.y - 22, 3, 24, '#7d532d');
+        px(ctx, p.x + 10, p.y - 24, 3, 24, '#7d532d');
       }
     },
 
@@ -407,7 +409,17 @@ window.ChillFarmer = window.ChillFarmer || {};
         }
         return;
       }
-      if (kind === 'pine') { this.drawCedarPine(ctx, cx, bottomY, month, sway); return; }
+      if (kind === 'pine') {
+        const pKey = month.season === 'winter' ? 'tree_pine_winter' : 'tree_pine_green';
+        softShadow(ctx, cx, bottomY - 4, 38, 12, 0.23);
+        if (isReady(pKey)) {
+          const im = IMGS[pKey];
+          const w = 116;
+          const h = Math.round(im.naturalHeight * (w / im.naturalWidth));
+          ctx.drawImage(im, Math.round(cx - w / 2 + sway * 0.4), Math.round(bottomY - h), w, h);
+        }
+        return;
+      }
 
       let key = 'tree_sakura_spring';
       if (kind === 'sakura') {

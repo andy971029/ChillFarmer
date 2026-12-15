@@ -150,6 +150,14 @@ window.ChillFarmer = window.ChillFarmer || {};
     return c;
   }
 
+  const NB_TILES = {
+    dirt: new Image(),
+    flagstone: new Image()
+  };
+  NB_TILES.dirt.src = 'assets/tile_dirt.png?v=10';
+  NB_TILES.flagstone.src = 'assets/tile_flagstone.png?v=10';
+  const tileReady = (im) => im && im.complete && im.naturalWidth > 0;
+
   const Terrain = {
     cacheKey: null,
     grassTiles: [],
@@ -193,23 +201,28 @@ window.ChillFarmer = window.ChillFarmer || {};
           const vIdx = Math.floor(hash(tx, ty) * 6) % 6;
 
           if (type === T.GRASS || type === T.POND || type === T.HOUSE_FLOOR) {
-            // Pond & House sit naturally on lush grass with organic rounded PNG sprites drawn on top!
             ctx.drawImage(this.grassTiles[vIdx], x, y);
           } else if (type === T.PATH) {
-            ctx.drawImage(wet ? this.dirtWet : this.dirtDry, x, y);
+            if (tileReady(NB_TILES.dirt)) {
+              const sx = (tx % 2) * 32, sy = (ty % 2) * 32;
+              ctx.drawImage(NB_TILES.dirt, sx, sy, 32, 32, x, y, TILE, TILE);
+              if (wet) { ctx.fillStyle = 'rgba(42, 28, 16, 0.24)'; ctx.fillRect(x, y, TILE, TILE); }
+            } else {
+              ctx.drawImage(wet ? this.dirtWet : this.dirtDry, x, y);
+            }
             this.drawPathEdges(ctx, tx, ty, x, y, tiles, month);
           } else if (type === T.CLIFF) {
             ctx.drawImage(this.cliffTile, x, y);
           } else if (type === T.FARM) {
-            // Seamless rich garden loam (ZERO tile grid lines!)
-            ctx.fillStyle = wet ? '#69492c' : '#8a623d';
-            ctx.fillRect(x, y, TILE, TILE);
-            const h = hash(tx, ty);
-            ctx.fillStyle = wet ? '#593c23' : '#785231';
-            ctx.fillRect(x + 4 + Math.floor(h * 8), y + 6, 6, 3);
-            ctx.fillRect(x + 16, y + 20 - Math.floor(h * 6), 7, 3);
-            ctx.fillStyle = wet ? '#7d5937' : '#a1774d';
-            ctx.fillRect(x + 12, y + 14, 4, 2);
+            if (tileReady(NB_TILES.dirt)) {
+              const sx = (tx % 2) * 32, sy = (ty % 2) * 32;
+              ctx.drawImage(NB_TILES.dirt, sx, sy, 32, 32, x, y, TILE, TILE);
+              ctx.fillStyle = wet ? 'rgba(54, 34, 18, 0.48)' : 'rgba(68, 42, 22, 0.34)';
+              ctx.fillRect(x, y, TILE, TILE);
+            } else {
+              ctx.fillStyle = wet ? '#69492c' : '#8a623d';
+              ctx.fillRect(x, y, TILE, TILE);
+            }
           } else if (type === T.STONE_STEP) {
             ctx.fillStyle = '#6e6a60';
             ctx.fillRect(x, y, TILE, TILE);
@@ -218,12 +231,14 @@ window.ChillFarmer = window.ChillFarmer || {};
               ctx.fillStyle = '#d1ccc0'; ctx.fillRect(x + 3, y + sy + 1, TILE - 6, 2);
               ctx.fillStyle = '#57534b'; ctx.fillRect(x + 1, y + sy + 6, TILE - 2, 2);
             }
-          } else if (type === T.SHRINE_FLOOR) {
-            ctx.drawImage(this.shrineFloorTile, x, y);
-          } else if (type === T.PLAZA) {
-            ctx.drawImage(this.plazaTile, x, y);
+          } else if (type === T.SHRINE_FLOOR || type === T.PLAZA) {
+            if (tileReady(NB_TILES.flagstone)) {
+              const sx = (tx % 2) * 32, sy = (ty % 2) * 32;
+              ctx.drawImage(NB_TILES.flagstone, sx, sy, 32, 32, x, y, TILE, TILE);
+            } else {
+              ctx.drawImage(type === T.SHRINE_FLOOR ? this.shrineFloorTile : this.plazaTile, x, y);
+            }
           } else if (type === T.WATER || type === T.WATERFALL || type === T.BRIDGE || type === T.PIER) {
-            // Bridge & Pier are drawn as full 16-bit architectural PNG sprites over smooth water!
             this.drawWaterTile(ctx, tx, ty, x, y, type === T.WATERFALL, tiles, month, timeSec);
           } else {
             ctx.drawImage(this.grassTiles[vIdx], x, y);
@@ -280,8 +295,16 @@ window.ChillFarmer = window.ChillFarmer || {};
     drawWaterTile(ctx, tx, ty, x, y, isFall, tiles, month, timeSec) {
       const T = CF.T;
       const [wMain, wDeep, wFoam] = month.water;
+      // Seamless multi-depth mountain stream matching stone_well's turquoise palette (zero repeating mirror circles!)
       ctx.fillStyle = wMain;
       ctx.fillRect(x, y, TILE, TILE);
+      // Gentle horizontal water depth gradient across stream channel
+      if (ty === 25 || ty === 26) {
+        ctx.fillStyle = wDeep;
+        ctx.globalAlpha = 0.28;
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.globalAlpha = 1;
+      }
 
       const isWet = (gx, gy) => {
         if (gx < 0 || gy < 0 || gx >= CF.MAP_W || gy >= CF.MAP_H) return true;
