@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>山居歲月 — 日本田園生活 (JRLA Edition)</title>
+  <link rel="stylesheet" href="style.css?v=4" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Title Screen Overlay -->
+    <div id="title-screen" class="overlay visible">
+      <div class="title-card">
+        <div class="title-crest">⛩️</div>
+        <p class="title-sub-jp">日本の田舎暮らし</p>
+        <h1 class="title-main">山居歲月</h1>
+        <p class="title-tagline">修復古民家・十二月年中行事・農耕釣魚捕蟲攝影・柴犬與三花貓相伴</p>
+        <div class="title-buttons">
+          <button id="btn-continue" class="btn-primary hidden">繼續田園生活</button>
+          <button id="btn-new-game" class="btn-primary">展開古民家新生活</button>
+        </div>
+        <div class="title-hints">
+          <span>WASD / 方向鍵 / 點擊 移動</span>
+          <span>空白鍵 / E 智慧互動</span>
+          <span>J 年中行事・M 地圖・B 行囊</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Minimal JRLA HUD -->
+    <header id="hud-top" class="hud hidden">
+      <div class="hud-left">
+        <div class="hud-badge date-badge">
+          <span id="hud-season-icon" class="season-icon">🌸</span>
+          <div class="date-text">
+            <div id="hud-date">第 1 年・4月（卯月）</div>
+            <div id="hud-time">07:00 晨曦</div>
+          </div>
+        </div>
+        <div class="hud-badge weather-badge" id="hud-weather">☀️ 晴朗</div>
+      </div>
+
+      <div class="hud-center">
+        <div class="stamina-wrap" title="體力（吃料理、坐緣廊或就寢恢復）">
+          <span class="bar-label">❤️</span>
+          <div class="bar-track">
+            <div id="hud-stamina-fill" class="bar-fill stamina-fill" style="width:100%"></div>
+          </div>
+          <span id="hud-stamina-text" class="bar-val">100/100</span>
+        </div>
+        <div class="water-wrap" title="水壺水量（前往古井汲水補充）">
+          <span class="bar-label">💧</span>
+          <div class="bar-track water-track">
+            <div id="hud-water-fill" class="bar-fill water-fill" style="width:100%"></div>
+          </div>
+          <span id="hud-water-text" class="bar-val">6/6</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="hud-badge coin-badge">
+          <span>🪙</span>
+          <span id="hud-coins">150</span>
+          <span class="unit">文</span>
+        </div>
+        <button id="btn-sound" class="icon-btn" title="音效與環境音開關">🔊</button>
+        <button id="btn-map" class="icon-btn" title="山村地圖 (M)">🗺️</button>
+        <button id="btn-journal" class="icon-btn" title="年中行事與手帳 (J)">📅</button>
+        <button id="btn-bag" class="icon-btn" title="行囊背包 (B)">🎒</button>
+        <button id="btn-help" class="icon-btn" title="操作指南">❓</button>
+      </div>
+    </header>
+
+    <!-- Active Objective Pill -->
+    <div id="quest-tracker" class="hud hidden">
+      <div class="quest-title">🌿 田園目標（點擊看手帳）</div>
+      <div id="quest-text">整理庭院雜草並探索古民家</div>
+    </div>
+
+    <!-- Context Action Prompt -->
+    <div id="action-prompt" class="hidden">
+      <span class="key-cap" id="action-key">空白鍵</span>
+      <span id="action-label">互動</span>
+    </div>
+
+    <!-- Fishing Minigame Overlay -->
+    <div id="fishing-ui" class="hidden">
+      <div class="fishing-card">
+        <div id="fishing-status" class="fishing-status">拋竿等待魚訊中...</div>
+        <div class="fishing-bar-track">
+          <div id="fishing-zone" class="fishing-zone"></div>
+          <div id="fishing-marker" class="fishing-marker"></div>
+        </div>
+        <div class="fishing-hint">浮標進入綠區時，按 <kbd>空白鍵</kbd> 或點擊收竿！</div>
+        <div class="fishing-actions">
+          <button id="btn-fish-reel" class="btn-primary">🎣 收竿</button>
+          <button id="btn-fish-cancel" class="btn-secondary">放棄</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Quickbar -->
+    <footer id="hud-bottom" class="hud hidden">
+      <div id="quickbar" class="quickbar"></div>
+    </footer>
+
+    <!-- Current Region Badge -->
+    <div id="area-badge" class="hud hidden">🌿 古民家庭院</div>
+
+    <!-- Touch Controls -->
+    <div id="touch-controls" class="hidden">
+      <div class="dpad">
+        <button class="dpad-btn up" data-dir="up">▲</button>
+        <button class="dpad-btn left" data-dir="left">◀</button>
+        <button class="dpad-btn right" data-dir="right">▶</button>
+        <button class="dpad-btn down" data-dir="down">▼</button>
+      </div>
+      <button id="btn-touch-action" class="touch-action-btn">互動</button>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container"></div>
+
+    <!-- Modal Panel -->
+    <div id="modal-backdrop" class="overlay hidden">
+      <div class="modal-window" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <h2 id="modal-title">標題</h2>
+          <button id="modal-close" class="modal-close" aria-label="關閉">✕</button>
+        </div>
+        <div id="modal-tabs" class="modal-tabs hidden"></div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/data.js?v=4"></script>
+  <script src="js/audio.js?v=4"></script>
+  <script src="js/world.js?v=4"></script>
+  <script src="js/sprites.js?v=4"></script>
+  <script src="js/state.js?v=4"></script>
+  <script src="js/ui.js?v=4"></script>
+  <script src="js/game.js?v=4"></script>
+</body>
+</html>
