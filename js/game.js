@@ -1933,15 +1933,15 @@ window.ChillFarmer = window.ChillFarmer || {};
         if (!s.restorations.repair_bridge) {
           labels.push({ text: '斷裂木橋（需3杉木）', x: st.bridgeRepair.x * TILE, y: 24.4 * TILE });
         }
-        ctx.font = 'bold 11px "Noto Sans TC", sans-serif';
+        ctx.font = 'bold 13px "Noto Sans TC", sans-serif';
         ctx.textAlign = 'center';
         labels.forEach((lb) => {
           const lx = (lb.x - this.camX) * this.zoom;
           const ly = (lb.y - this.camY) * this.zoom;
           if (lx > 40 && lx < this.viewW - 40 && ly > 66 && ly < this.viewH - 76) {
-            const w = ctx.measureText(lb.text).width + 12;
-            ctx.fillStyle = 'rgba(42, 28, 18, 0.76)';
-            ctx.fillRect(lx - w / 2, ly - 11, w, 16);
+            const w = ctx.measureText(lb.text).width + 14;
+            ctx.fillStyle = 'rgba(42, 28, 18, 0.82)';
+            ctx.fillRect(lx - w / 2, ly - 13, w, 19);
             ctx.fillStyle = '#fbf4e3';
             ctx.fillText(lb.text, lx, ly + 1);
           }
@@ -1949,7 +1949,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
 
       // Floating texts
-      ctx.font = 'bold 14px "Noto Sans TC", sans-serif';
+      ctx.font = 'bold 15px "Noto Sans TC", sans-serif';
       ctx.textAlign = 'center';
       this.floatingTexts.forEach((ft) => {
         const sx = (ft.x - this.camX) * this.zoom;

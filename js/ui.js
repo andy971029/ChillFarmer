@@ -717,7 +717,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       CF.Audio.play('ui');
       this.openModal(sg.title || '山村指引牌', 'map');
       const body = $('modal-body');
-      const lines = (sg.text || '').split('\n').map((l) => `<p style="margin:6px 0; font-size:14px; font-weight:700; color:var(--wood-dark);">${l}</p>`).join('');
+      const lines = (sg.text || '').split('\n').map((l) => `<p style="margin:7px 0; font-size:15.5px; font-weight:700; color:var(--wood-dark); line-height:1.55;">${l}</p>`).join('');
       body.innerHTML = `
         <div class="sleep-box" style="text-align:left; padding:12px 14px; background:var(--paper-card); border:2px solid #cbb796; border-radius:10px;">
           ${lines}
@@ -953,7 +953,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         <div class="section-note" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
           <div>
             <strong>竈門柴火：${s.hearthFuel}/${s.maxHearthFuel}</strong> ｜ <strong>土間水甕：${s.kamadoWater}/${s.maxKamadoWater}</strong> ｜ <strong>體力：${s.stamina}</strong><br/>
-            <span style="font-size:12px; color:var(--ink-muted);">每道料理耗 3 體力與 1 柴火（炊湯茶飯類另耗 1 水甕山泉；水甕空時請於旁邊水甕倒水）。</span>
+            <span style="font-size:13.5px; color:var(--ink-muted);">每道料理耗 3 體力與 1 柴火（炊湯茶飯類另耗 1 水甕山泉；水甕空時請於旁邊水甕倒水）。</span>
           </div>
           <button id="btn-refuel-hearth" class="btn-small buy" ${woodQty < 1 || s.hearthFuel >= s.maxHearthFuel ? 'disabled' : ''}>添柴 +4（耗1杉木）</button>
         </div>
@@ -1409,8 +1409,8 @@ window.ChillFarmer = window.ChillFarmer || {};
           ${album.length ? `<div class="photo-album-grid">${album.slice(-8).reverse().map((ph) => `
             <div class="photo-polaroid">
               <div class="photo-frame-box">${CF.Icons.svg(ph.icon || 'photo', 26)}</div>
-              <div class="item-title" style="font-size:12px;">${ph.name}</div>
-              <div class="item-desc" style="font-size:11px;">第${ph.year}年 ${ph.monthNum}月｜${ph.rating}</div>
+              <div class="item-title" style="font-size:14px;">${ph.name}</div>
+              <div class="item-desc" style="font-size:12.5px;">第${ph.year}年 ${ph.monthNum}月｜${ph.rating}</div>
             </div>`).join('')}</div>` : '<div class="section-note">尚未拍攝寫真。在土間木工作業台製作「復古底片相機」，透過取景框捕捉翠鳥、狸貓、夜梟與繡球花吧！</div>'}
           <div class="progress-row"><span>物產・溪魚・昆蟲・料理圖鑑</span><span>${found} / ${allItems.length}</span></div>
         `;
@@ -1548,12 +1548,22 @@ window.ChillFarmer = window.ChillFarmer || {};
       ctx.ellipse((CF.POND_RECT.x1 + 2.5) * sx, (CF.POND_RECT.y1 + 2) * sy, 2.3 * sx, 1.7 * sy, 0, 0, Math.PI * 2);
       ctx.stroke();
 
+      // Live Villager Position Dots (placed neatly at NPC spots before roof labels so they never cover house text!)
+      const npcs = CF.World.getNpcPositions(s);
+      Object.values(npcs).forEach((pos) => {
+        const nx = (pos.x / CF.TILE) * sx;
+        const ny = (pos.y / CF.TILE) * sy;
+        ctx.fillStyle = '#f2b632';
+        ctx.beginPath(); ctx.arc(nx, ny, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#432c1d'; ctx.lineWidth = 1.5; ctx.stroke();
+      });
+
       // Key Landmarks
       drawRoofBox(5.2, 3.2, 3.4, 2.8, '#b53a2c', '稻荷神社');
       drawRoofBox(10.8, 3.8, 2.6, 2.2, '#4d5c69', '梵鐘樓');
       drawRoofBox(16.2, 7.6, 10.6, 5.8, s.restorations.repair_house ? '#4a5a6e' : '#635b52', '古民家', true);
-      drawRoofBox(14.8, 28.4, 5.2, 3.4, '#4e5c6b', '駄菓子屋');
-      drawRoofBox(28.0, 28.4, 4.8, 3.4, '#56616e', '村長家');
+      drawRoofBox(14.8, 28.4, 5.2, 3.4, '#4e5c6b', '駄菓子屋', true);
+      drawRoofBox(28.0, 28.4, 4.8, 3.4, '#56616e', '村長家', true);
 
       // Twin red Torii bars
       ctx.fillStyle = '#c73a2c';
@@ -1587,16 +1597,6 @@ window.ChillFarmer = window.ChillFarmer || {};
       ctx.fillStyle = '#432c1d';
       ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('北', rx, ry + 10);
-
-      // Live Villager Position Dots (reflects August Summer Festival Plaza & January Shrine gatherings!)
-      const npcs = CF.World.getNpcPositions(s);
-      Object.values(npcs).forEach((pos) => {
-        const nx = (pos.x / CF.TILE) * sx;
-        const ny = (pos.y / CF.TILE) * sy;
-        ctx.fillStyle = '#f2b632';
-        ctx.beginPath(); ctx.arc(nx, ny, 4, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#432c1d'; ctx.lineWidth = 1.4; ctx.stroke();
-      });
 
       // Crisp Player Pin (with smart offset label so it NEVER blocks landmark text!)
       const ppx = (s.player.x / CF.TILE) * sx;
