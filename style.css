@@ -363,32 +363,44 @@ html, body {
 
 .drawer-btn:hover { background: #fffdf5; border-color: #6b462d; }
 
-/* Compact Objective Ribbon */
+/* Compact Objective Ribbon with Live Direction Arrow & Reward Highlight */
 #quest-ribbon {
   position: absolute;
   top: calc(68px + var(--safe-top));
   left: 10px;
-  background: rgba(54, 34, 21, 0.9);
+  background: rgba(54, 34, 21, 0.92);
   color: #fff7e2;
   border: 2px solid #c9ab79;
   border-radius: 8px;
-  padding: 6px 14px;
+  padding: 6px 13px;
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 800;
-  max-width: min(390px, 82vw);
+  max-width: min(440px, 88vw);
   cursor: pointer;
   box-shadow: 0 3px 0 rgba(24, 15, 9, 0.5);
   z-index: 18;
 }
 
-.quest-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
+#quest-ribbon.reward-ready {
+  background: linear-gradient(180deg, #b8422e 0%, #8f2d1d 100%);
+  border-color: #ffe27a;
+  color: #fff9db;
+}
+
+.quest-dir {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 5px;
   background: #e6b547;
+  color: #2e1b0f;
+  font-size: 14px;
+  font-weight: 900;
   flex-shrink: 0;
 }
 
@@ -397,11 +409,11 @@ html, body {
 /* Region Badge */
 #area-badge {
   position: absolute;
-  bottom: calc(14px + var(--safe-bottom));
+  bottom: calc(74px + var(--safe-bottom));
   left: 12px;
   background: rgba(246, 239, 224, 0.93);
   border: 2px solid var(--wood-dark);
-  border-radius: 999px;
+  border-radius: 8px;
   padding: 5px 14px;
   font-size: 13.5px;
   font-weight: 800;
@@ -410,13 +422,69 @@ html, body {
   pointer-events: none;
 }
 
-/* Slim Bottom Quickbar */
+/* Slim Bottom Quickbar (positioned cleanly above permanent Bottom Navigation Dock!) */
 #hud-bottom {
   position: absolute;
-  bottom: calc(12px + var(--safe-bottom));
+  bottom: calc(70px + var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
+}
+
+/* Permanent 16-bit Cedar-Wood Bottom Navigation Dock (Calendar/Quests, Bag, Map, Audio, Settings) */
+.bottom-nav {
+  position: absolute;
+  left: 50%;
+  bottom: calc(8px + var(--safe-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #5e3d26 0%, #3b2416 100%);
+  border: 2.5px solid #24160d;
+  border-radius: 11px;
+  padding: 5px 7px;
+  box-shadow: inset 0 2px 0 rgba(168, 122, 82, 0.42), 0 4px 0 rgba(24, 15, 9, 0.55);
+  z-index: 28;
+}
+
+.bnav-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #fdf8ec 0%, #ecdec0 100%);
+  border: 2px solid #8c6340;
+  border-radius: 7px;
+  padding: 6px 12px;
+  min-height: 44px;
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 900;
+  color: #362215;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: inset 0 2px 0 rgba(255, 253, 245, 0.85), inset 0 -2px 0 rgba(168, 138, 96, 0.4);
+}
+.bnav-btn:active { transform: translateY(1px); }
+.bnav-btn .px-ico { width: 22px; height: 22px; }
+.bnav-btn.has-badge::after {
+  content: '!';
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #d13d2e;
+  color: #fff9db;
+  border: 1.5px solid #fff;
+  font-size: 12px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .quickbar {
@@ -454,9 +522,9 @@ html, body {
 .action-fab {
   position: absolute;
   right: 16px;
-  bottom: calc(18px + var(--safe-bottom));
-  width: 88px;
-  height: 88px;
+  bottom: calc(70px + var(--safe-bottom));
+  width: 84px;
+  height: 84px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 28%, #fffaf0, #e5d2ad);
   border: 3px solid #3b281c;
@@ -498,7 +566,7 @@ html, body {
 .fab-target-hint {
   position: absolute;
   right: 14px;
-  bottom: calc(118px + var(--safe-bottom));
+  bottom: calc(164px + var(--safe-bottom));
   background: rgba(54, 34, 21, 0.92);
   color: #fff8e2;
   border: 2px solid #d4b47e;
@@ -607,10 +675,10 @@ html, body {
   justify-content: flex-end;
 }
 
-/* Fishing Overlay */
+/* Fishing Overlay (clears raised quickbar + permanent bottom nav dock!) */
 #fishing-ui {
   position: absolute;
-  bottom: calc(96px + var(--safe-bottom));
+  bottom: calc(148px + var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 35;
@@ -875,23 +943,12 @@ html, body {
     left: 8px;
     right: 8px;
   }
-  .hud-left { order: 1; flex: 1 1 auto; min-width: 0; }
-  .hud-right { display: contents; }
-  .date-pill { width: 100%; padding: 6px 10px; gap: 8px; }
+  .hud-left { order: 1; width: 100%; }
+  .hud-right { order: 2; width: 100%; }
+  .date-pill { width: 100%; padding: 6px 11px; gap: 9px; }
   .date-main { font-size: 16px; }
   .date-sub { font-size: 14px; gap: 5px; }
-  .round-btn {
-    order: 2;
-    pointer-events: auto;
-    width: 50px;
-    height: 50px;
-    min-width: 50px;
-    min-height: 50px;
-    flex-shrink: 0;
-  }
   .stats-pill {
-    order: 3;
-    pointer-events: auto;
     width: 100%;
     justify-content: space-between;
     gap: 8px;
@@ -901,33 +958,48 @@ html, body {
   .mini-track.water { width: 40px; height: 12px; }
   .mini-num { display: inline; font-size: 15px; }
   .coin-inline { font-size: 16px; padding-left: 8px; }
-  .hud-drawer { top: calc(70px + var(--safe-top)); right: 8px; min-width: 186px; }
-  .drawer-btn { font-size: 16.5px; padding: 11px 15px; min-height: 46px; }
   #quest-ribbon {
     top: calc(118px + var(--safe-top));
     left: 8px;
     max-width: calc(100vw - 16px);
-    font-size: 15px;
-    padding: 7px 13px;
+    font-size: 14.5px;
+    padding: 6px 11px;
   }
-  #toast-container { top: calc(164px + var(--safe-top)); right: 8px; }
-  #hud-bottom { left: 8px; transform: none; max-width: calc(100vw - 114px); overflow-x: auto; }
+  #toast-container { top: calc(162px + var(--safe-top)); right: 8px; }
+  .bottom-nav {
+    left: 6px;
+    right: 6px;
+    transform: none;
+    bottom: calc(6px + var(--safe-bottom));
+    padding: 4px;
+    gap: 4px;
+  }
+  .bnav-btn {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px 2px;
+    min-height: 52px;
+    font-size: 12.5px;
+  }
+  .bnav-btn .px-ico { width: 22px; height: 22px; }
+  #hud-bottom { left: 8px; bottom: calc(80px + var(--safe-bottom)); transform: none; max-width: calc(100vw - 110px); overflow-x: auto; }
   .quickbar { gap: 4px; }
   .qslot { width: 48px; height: 48px; }
-  .qslot .px-ico { width: 29px; height: 29px; }
+  .qslot .px-ico { width: 28px; height: 28px; }
   .qslot-name { display: none; }
   .qslot-num { display: none; }
-  .qslot-count { font-size: 13.5px; }
-  .action-fab { width: 88px; height: 88px; right: 12px; bottom: calc(14px + var(--safe-bottom)); }
-  .fab-icon svg, .fab-icon img { width: 34px; height: 34px; }
-  .fab-label { font-size: 15px; }
+  .qslot-count { font-size: 13px; }
+  .action-fab { width: 82px; height: 82px; right: 10px; bottom: calc(80px + var(--safe-bottom)); }
+  .fab-icon svg, .fab-icon img { width: 32px; height: 32px; }
+  .fab-label { font-size: 14.5px; }
   .fab-key { display: none; }
   .fab-target-hint {
-    right: 12px;
-    bottom: calc(112px + var(--safe-bottom));
-    font-size: 14.5px;
-    padding: 5px 12px;
-    max-width: 76vw;
+    right: 10px;
+    bottom: calc(170px + var(--safe-bottom));
+    font-size: 14px;
+    padding: 5px 11px;
+    max-width: 78vw;
   }
   #area-badge { display: none; }
   .dialogue-box { width: calc(100vw - 14px); bottom: calc(14px + var(--safe-bottom)); }

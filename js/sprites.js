@@ -68,6 +68,7 @@ window.ChillFarmer = window.ChillFarmer || {};
     prop_tea_set: 'assets/prop_tea_set.png',
     prop_garden_bonsai: 'assets/prop_garden_bonsai.png',
     prop_hanami_blanket: 'assets/prop_hanami_blanket.png',
+    prop_waterfall: 'assets/prop_waterfall.png',
     prop_bonfire: 'assets/prop_bonfire.png',
     prop_koinobori: 'assets/prop_koinobori.png',
     prop_tanabata: 'assets/prop_tanabata.png',
@@ -96,7 +97,7 @@ window.ChillFarmer = window.ChillFarmer || {};
   Object.entries(ASSET_URLS).forEach(([key, url]) => {
     const im = new Image();
     im.onload = () => { loadedCount++; };
-    im.src = url + '?v=19';
+    im.src = url + '?v=20';
     IMGS[key] = im;
   });
 
@@ -127,9 +128,10 @@ window.ChillFarmer = window.ChillFarmer || {};
       // 1. Painterly Seamless Terrain (meadow, organic paths, stone plaza, river, cedar-framed farm loam)
       CF.Terrain.drawTerrainLayer(ctx, state, camX, camY, viewW, viewH, zoom, timeSec);
 
-      // 2. River Reflections, Swimming Fish Shadows + Full 16-bit Bridge, Fishing Pier, & Organic Stone Koi Pond PNGs!
+      // 2. River Reflections, Swimming Fish Shadows + 16-bit Rocky Waterfall, Bridge, Pier & Koi Pond PNGs!
       this.drawWaterReflections(ctx, month, state, timeSec);
       this.drawRiverFishShadows(ctx, timeSec);
+      this.drawWaterfallLayer(ctx, timeSec);
       this.drawRiverStructures(ctx, state);
       this.drawKoiPondLayer(ctx, state, timeSec);
 
@@ -328,10 +330,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       // 8. Fishing line & bobber
       if (state.fishing && state.fishing.active) this.drawFishingLine(ctx, state.player, state.fishing, timeSec);
 
-      // 9. World-space target chevron (on stations/NPCs/pets/signposts) & active chore progress ring
-      if (state.activeTarget && !state.activeChore && state.activeTarget.wx !== undefined && state.activeTarget.tileX === undefined) {
-        this.drawTargetChevron(ctx, state.activeTarget.wx, state.activeTarget.wy, timeSec);
-      }
+      // 9. Active chore progress ring (unified target badge is rendered crisply in Game.render!)
       if (state.activeChore) {
         this.drawChoreProgressRing(ctx, state.player.x, state.player.y - 48, state.activeChore.progress);
       }
@@ -365,6 +364,27 @@ window.ChillFarmer = window.ChillFarmer || {};
       const targetH = Math.round(im.naturalHeight * (targetW / im.naturalWidth));
       if (shadow) softShadow(ctx, cx, bottomY - 3, targetW * 0.38, Math.max(4, Math.min(14, targetW * 0.11)), 0.23);
       ctx.drawImage(im, Math.round(cx - targetW / 2), Math.round(bottomY - targetH), targetW, targetH);
+    },
+
+    drawWaterfallLayer(ctx, timeSec) {
+      // Single cohesive 16-bit rocky mountain waterfall cascading cleanly into the west river inlet!
+      const cx = 4.5 * TILE;
+      const by = 25.15 * TILE;
+      if (isReady('prop_waterfall')) {
+        this.drawSpriteBottom(ctx, 'prop_waterfall', cx, by, 160, false);
+      }
+      // Subtle animated white water mist droplets rising from the splash pool
+      ctx.save();
+      for (let i = 0; i < 6; i++) {
+        const p = (timeSec * 0.9 + i * 0.17) % 1;
+        const mx = cx - 22 + ((i * 19) % 44) + Math.sin(timeSec * 3 + i) * 3;
+        const my = by - 12 - p * 16;
+        ctx.fillStyle = `rgba(240, 252, 255, ${((1 - p) * 0.62).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(mx, my, 1.8 + p * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     },
 
     drawRiverStructures(ctx, state) {
@@ -506,26 +526,28 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     drawTreeSprite(ctx, cx, bottomY, kind, month, timeSec) {
-      const sway = Math.sin(timeSec * 1.4 + cx * 0.02) * 1.4;
+      // Roots & trunk stay 100% anchored on the ground (0px base slide!); only upper canopy gently rustles with independent phase!
+      const phase = cx * 0.17 + bottomY * 0.31;
+      const drawRootedCanopy = (key, w, shadowRx, shadowRy, swayAmt, spd) => {
+        softShadow(ctx, cx, bottomY - 3, shadowRx, shadowRy, 0.22);
+        if (!isReady(key)) return;
+        const im = IMGS[key];
+        const h = Math.round(im.naturalHeight * (w / im.naturalWidth));
+        const shear = Math.sin(timeSec * spd + phase) * swayAmt;
+        ctx.save();
+        ctx.translate(Math.round(cx), Math.round(bottomY));
+        ctx.transform(1, 0, shear, 1, 0, 0);
+        ctx.drawImage(im, Math.round(-w / 2), -h, w, h);
+        ctx.restore();
+      };
+
       if (kind === 'bamboo') {
-        softShadow(ctx, cx, bottomY - 2, 26, 9, 0.2);
-        if (isReady('tree_bamboo')) {
-          const im = IMGS.tree_bamboo;
-          const w = 96;
-          const h = Math.round(im.naturalHeight * (w / im.naturalWidth));
-          ctx.drawImage(im, Math.round(cx - w / 2 + sway * 0.5), Math.round(bottomY - h), w, h);
-        }
+        drawRootedCanopy('tree_bamboo', 96, 26, 9, 0.016, 1.45);
         return;
       }
       if (kind === 'pine') {
         const pKey = month.season === 'winter' ? 'tree_pine_winter' : 'tree_pine_green';
-        softShadow(ctx, cx, bottomY - 4, 38, 12, 0.23);
-        if (isReady(pKey)) {
-          const im = IMGS[pKey];
-          const w = 116;
-          const h = Math.round(im.naturalHeight * (w / im.naturalWidth));
-          ctx.drawImage(im, Math.round(cx - w / 2 + sway * 0.4), Math.round(bottomY - h), w, h);
-        }
+        drawRootedCanopy(pKey, 116, 38, 12, 0.008, 0.95);
         return;
       }
 
@@ -540,14 +562,7 @@ window.ChillFarmer = window.ChillFarmer || {};
           : month.season === 'winter' ? 'tree_maple_winter'
           : 'tree_maple_spring';
       }
-
-      softShadow(ctx, cx, bottomY - 4, 42, 13, 0.23);
-      if (isReady(key)) {
-        const im = IMGS[key];
-        const w = kind === 'sakura' ? 128 : 122;
-        const h = Math.round(im.naturalHeight * (w / im.naturalWidth));
-        ctx.drawImage(im, Math.round(cx - w / 2 + sway * 0.45), Math.round(bottomY - h), w, h);
-      }
+      drawRootedCanopy(key, kind === 'sakura' ? 128 : 122, 42, 13, 0.011, 1.15);
     },
 
     drawCedarPine(ctx, cx, bottomY, month, sway) {

@@ -21,16 +21,15 @@ window.ChillFarmer = window.ChillFarmer || {};
     _fabCache: {},
 
     init() {
-      // Populate all bespoke pixel SVG icons (zero emojis!)
+      // Populate all bespoke 16-bit pixel icons (zero emojis!)
       $('title-crest').innerHTML = CF.Icons.svg('shrine', 28);
-      $('ico-heart').innerHTML = CF.Icons.svg('heart', 15);
-      $('ico-water').innerHTML = CF.Icons.svg('water', 15);
-      $('ico-coin').innerHTML = CF.Icons.svg('coin', 15);
-      $('btn-menu-toggle').innerHTML = CF.Icons.svg('menu', 18);
+      $('ico-heart').innerHTML = CF.Icons.svg('heart', 18);
+      $('ico-water').innerHTML = CF.Icons.svg('water', 18);
+      $('ico-coin').innerHTML = CF.Icons.svg('coin', 18);
 
-      document.querySelectorAll('.drawer-btn').forEach((btn) => {
+      document.querySelectorAll('.bnav-btn').forEach((btn) => {
         const ico = btn.dataset.icon;
-        btn.innerHTML = `${CF.Icons.svg(ico, 17)}<span>${btn.textContent}</span>`;
+        btn.innerHTML = `${CF.Icons.svg(ico, 22)}<span>${btn.textContent}</span>`;
       });
 
       $('btn-new-game').addEventListener('click', () => {
@@ -60,23 +59,23 @@ window.ChillFarmer = window.ChillFarmer || {};
         CF.Game.startNewGame();
       });
 
-      $('btn-menu-toggle').addEventListener('click', () => {
-        CF.Audio.play('ui');
-        this.toggleDrawer();
+      $('btn-journal').addEventListener('click', () => {
+        const hasReward = CF.State.data && CF.State.getUnclaimedVillageQuests().length > 0;
+        this.openJournal(hasReward ? 'village' : 'calendar');
       });
-
-      $('btn-journal').addEventListener('click', () => { this.closeDrawer(); this.openJournal('calendar'); });
-      $('btn-bag').addEventListener('click', () => { this.closeDrawer(); this.openBag(); });
-      $('btn-map').addEventListener('click', () => { this.closeDrawer(); this.openMap(); });
-      $('btn-help').addEventListener('click', () => { this.closeDrawer(); this.openHelp(); });
+      $('btn-bag').addEventListener('click', () => this.openBag());
+      $('btn-map').addEventListener('click', () => this.openMap());
+      $('btn-help').addEventListener('click', () => this.openHelp());
       $('btn-sound').addEventListener('click', () => {
         CF.Audio.unlock();
-        this.closeDrawer();
         this.openAudioSettings();
       });
       this.updateSoundButtonLabel();
 
-      $('quest-ribbon').addEventListener('click', () => this.openJournal('restorations'));
+      $('quest-ribbon').addEventListener('click', () => {
+        const hasReward = CF.State.data && CF.State.getUnclaimedVillageQuests().length > 0;
+        this.openJournal(hasReward ? 'village' : 'restorations');
+      });
       $('hud-date-pill').addEventListener('click', () => this.openJournal('calendar'));
 
       $('modal-close').addEventListener('click', () => this.closeModal());
@@ -111,15 +110,8 @@ window.ChillFarmer = window.ChillFarmer || {};
       $('btn-story-next').textContent = this.storyIdx === CF.STORY_INTRO.length - 1 ? '踏入古民家' : '繼續';
     },
 
-    toggleDrawer() {
-      this.drawerOpen = !this.drawerOpen;
-      $('hud-drawer').classList.toggle('hidden', !this.drawerOpen);
-    },
-
-    closeDrawer() {
-      this.drawerOpen = false;
-      $('hud-drawer').classList.add('hidden');
-    },
+    toggleDrawer() {},
+    closeDrawer() {},
 
     showGameHUD() {
       this._hudCache = {};
@@ -128,6 +120,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       $('story-overlay').classList.add('hidden');
       $('hud-top').classList.remove('hidden');
       $('hud-bottom').classList.remove('hidden');
+      if ($('bottom-nav')) $('bottom-nav').classList.remove('hidden');
       $('quest-ribbon').classList.remove('hidden');
       $('area-badge').classList.remove('hidden');
       this.refreshHUD();
@@ -189,8 +182,31 @@ window.ChillFarmer = window.ChillFarmer || {};
         $('hud-water-text').textContent = s.water;
       }
 
-      const questStr = CF.State.getNextObjective();
+      const obj = CF.State.getObjectiveInfo();
+      const questStr = obj.location ? `${obj.text} · ${obj.location}` : obj.text;
       if (c.questStr !== questStr) { c.questStr = questStr; $('quest-text').textContent = questStr; }
+      if (c.rewardReady !== obj.isRewardReady) {
+        c.rewardReady = obj.isRewardReady;
+        $('quest-ribbon').classList.toggle('reward-ready', !!obj.isRewardReady);
+        if ($('btn-journal')) $('btn-journal').classList.toggle('has-badge', !!obj.isRewardReady);
+      }
+      let dirChar = '•';
+      if (obj.targetX !== null && obj.targetY !== null) {
+        const dx = obj.targetX - s.player.x;
+        const dy = obj.targetY - s.player.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 56) {
+          dirChar = '★';
+        } else {
+          const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+          const arrows = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+          dirChar = arrows[Math.round(deg / 45) % 8];
+        }
+      }
+      if (c.dirChar !== dirChar && $('quest-dir')) {
+        c.dirChar = dirChar;
+        $('quest-dir').textContent = dirChar;
+      }
 
       // Update Region Tag
       const px = s.player.x / CF.TILE;
@@ -315,6 +331,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       $('action-fab').classList.add('hidden');
       if ($('fab-target-hint')) $('fab-target-hint').classList.add('hidden');
       $('hud-bottom').classList.add('hidden');
+      if ($('bottom-nav')) $('bottom-nav').classList.add('hidden');
       $('area-badge').classList.add('hidden');
       this._fabCache.hidden = true;
       $('dialogue-portrait').innerHTML = CF.Icons.portraitHTML(speakerId);
@@ -357,6 +374,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       this.dialogueOpen = false;
       $('dialogue-box').classList.add('hidden');
       $('hud-bottom').classList.remove('hidden');
+      if ($('bottom-nav')) $('bottom-nav').classList.remove('hidden');
       $('area-badge').classList.remove('hidden');
       this.refreshHUD();
     },
@@ -372,7 +390,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       const btn = $('btn-sound');
       if (!btn) return;
       const on = CF.Audio.isEnabled();
-      btn.innerHTML = `${CF.Icons.svg(on ? 'sound_on' : 'sound_off', 17)}<span>${on ? '音效與音量' : '音效：已靜音'}</span>`;
+      btn.innerHTML = `${CF.Icons.svg(on ? 'sound_on' : 'sound_off', 22)}<span>${on ? '音效' : '靜音'}</span>`;
     },
 
     openAudioSettings() {
@@ -1271,20 +1289,12 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     openVillageQuests() {
       CF.Audio.play('ui');
-      this.openModal('青葉村振興委託', 'book');
+      this.openModal('青葉村振興委託（村長領獎處）', 'book');
       const body = $('modal-body');
       const s = CF.State.data;
-      const tasks = [
-        { id: 'v_bridge', title: '修復通往青葉村的木橋', done: s.restorations.repair_bridge, reward: 80, desc: '讓古民家與青葉村重新連結起來！' },
-        { id: 'v_house', title: '修繕古民家破洞屋頂與障子', done: s.restorations.repair_house, reward: 95, desc: '讓百年古民家重新遮風擋雨！' },
-        { id: 'v_shrine', title: '整理山丘稻荷神社', done: s.restorations.restore_shrine, reward: 90, desc: '祈求青葉村四季風調雨順。' },
-        { id: 'v_pond', title: '整修庭院錦鯉池', done: s.restorations.restore_pond, reward: 100, desc: '打造典雅的日式山水池塘。' },
-        { id: 'v_pets', title: '收養小柴犬並收服三花貓', done: !!(s.dog.adopted && s.cat.befriended), reward: 100, desc: '讓小豆與小花陪伴你度過山居四季。' },
-        { id: 'v_fish', title: '收集 3 種清溪魚種圖鑑', done: Object.keys(s.fishRecords || {}).length >= 3, reward: 110, desc: `目前收集 ${Object.keys(s.fishRecords || {}).length} / 3 種清溪魚類紀錄。` },
-        { id: 'v_photo', title: '拍攝 2 張青葉村山野寫真', done: Array.isArray(s.photoAlbum) && s.photoAlbum.length >= 2, reward: 110, desc: `目前寫真冊收藏 ${Array.isArray(s.photoAlbum) ? s.photoAlbum.length : 0} / 2 張。` },
-        { id: 'v_festival', title: '參加八月夏祭夜空煙火大會', done: !!s.eventsCompleted.m08_festival, reward: 120, desc: '八月造訪南岸廣場欣賞夏夜煙火！' }
-      ];
-      body.innerHTML = '<div class="section-note">完成青葉村與古民家振興目標後，即可向村長領取振興謝禮！</div>';
+      const tasks = CF.State.getVillageQuests();
+      const unclaimedCnt = CF.State.getUnclaimedVillageQuests().length;
+      body.innerHTML = `<div class="section-note">${unclaimedCnt > 0 ? `<strong>太棒了！你有 ${unclaimedCnt} 項振興謝禮可直接領取！</strong>` : '完成青葉村與古民家振興目標後，即可找青葉村村長領取銅錢謝禮！'}</div>`;
       const grid = document.createElement('div');
       grid.className = 'grid-list';
       tasks.forEach((tk) => {
@@ -1293,9 +1303,9 @@ window.ChillFarmer = window.ChillFarmer || {};
         card.className = 'item-card' + (claimed ? ' done' : '');
         card.innerHTML = `
           <div class="item-info">
-            <div class="item-icon-box">${CF.Icons.svg(claimed ? 'sakura' : 'coin', 20)}</div>
+            <div class="item-icon-box">${CF.Icons.svg(claimed ? 'sakura' : 'coin', 24)}</div>
             <div>
-              <div class="item-title">${tk.title}</div>
+              <div class="item-title">${tk.title}（${tk.progress}）</div>
               <div class="item-desc">${tk.desc}</div>
               <div class="item-meta">振興謝禮：${tk.reward} 文</div>
             </div>
@@ -1322,9 +1332,11 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     openJournal(tab = 'calendar') {
       CF.Audio.play('ui');
+      const unclaimedCnt = CF.State.getUnclaimedVillageQuests().length;
       const tabs = [
         { id: 'calendar', label: '十二月行事', onClick: () => this.openJournal('calendar') },
         { id: 'restorations', label: '古民家整修', onClick: () => this.openJournal('restorations') },
+        { id: 'village', label: unclaimedCnt > 0 ? `振興委託(${unclaimedCnt})` : '振興委託', onClick: () => this.openJournal('village') },
         { id: 'dex', label: '田園圖鑑', onClick: () => this.openJournal('dex') }
       ];
       this.openModal('青葉村・田園手帳', 'calendar', tabs, tab);
@@ -1345,7 +1357,7 @@ window.ChillFarmer = window.ChillFarmer || {};
           if (isNow && !done) card.style.borderColor = '#c9922c';
           card.innerHTML = `
             <div class="item-info">
-              <div class="item-icon-box">${CF.Icons.svg(m.icon, 20)}</div>
+              <div class="item-icon-box">${CF.Icons.svg(m.icon, 24)}</div>
               <div>
                 <div class="item-title">${m.eventName}${isNow ? '（本月）' : ''}${done ? ' ✓' : ''}</div>
                 <div class="item-desc">${m.eventDesc}</div>
@@ -1357,7 +1369,11 @@ window.ChillFarmer = window.ChillFarmer || {};
         body.appendChild(grid);
       } else if (tab === 'restorations') {
         const doneCount = CF.RESTORATIONS.filter((r) => s.restorations[r.id]).length;
-        body.innerHTML = `<div class="progress-row"><span>古民家復興里程碑</span><span>${doneCount} / ${CF.RESTORATIONS.length}</span></div>`;
+        const obj = CF.State.getObjectiveInfo();
+        body.innerHTML = `
+          <div class="section-note"><strong>目前目標指引：</strong>${obj.text}${obj.location ? `<br/><strong>前往地點：</strong>${obj.location}` : ''}</div>
+          <div class="progress-row"><span>古民家復興里程碑</span><span>${doneCount} / ${CF.RESTORATIONS.length}</span></div>
+        `;
         const grid = document.createElement('div');
         grid.className = 'grid-list';
         CF.RESTORATIONS.forEach((r) => {
@@ -1366,10 +1382,42 @@ window.ChillFarmer = window.ChillFarmer || {};
           card.className = 'item-card' + (done ? ' done' : '');
           card.innerHTML = `
             <div class="item-info">
-              <div class="item-icon-box">${CF.Icons.svg(r.icon, 20)}</div>
+              <div class="item-icon-box">${CF.Icons.svg(r.icon, 24)}</div>
               <div>
                 <div class="item-title">${r.name}${done ? ' ✓' : ''}</div>
                 <div class="item-desc">${r.desc}</div>
+              </div>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+        body.appendChild(grid);
+      } else if (tab === 'village') {
+        const tasks = CF.State.getVillageQuests();
+        const claimedCnt = tasks.filter((t) => s.villageRewardsClaimed[t.id]).length;
+        const vhLoc = CF.State.getVillageHeadLocationLabel();
+        body.innerHTML = `
+          <div class="section-note">
+            <strong>獎勵領取方式：</strong>完成下列振興委託後，請找<strong>【青葉村村長】</strong>交談領取銅錢謝禮！<br/>
+            <strong>村長目前位置：</strong>${vhLoc}（可點下方「地圖」查看金色村民標記）
+          </div>
+          <div class="progress-row"><span>青葉村振興委託進度</span><span>已領 ${claimedCnt} / ${tasks.length}</span></div>
+        `;
+        const grid = document.createElement('div');
+        grid.className = 'grid-list';
+        tasks.forEach((tk) => {
+          const claimed = !!s.villageRewardsClaimed[tk.id];
+          const ready = tk.done && !claimed;
+          const card = document.createElement('div');
+          card.className = 'item-card' + (claimed ? ' done' : '');
+          if (ready) card.style.borderColor = '#d49022';
+          card.innerHTML = `
+            <div class="item-info">
+              <div class="item-icon-box">${CF.Icons.svg(claimed ? 'sakura' : 'coin', 24)}</div>
+              <div>
+                <div class="item-title">${tk.title}（${tk.progress}）</div>
+                <div class="item-desc">${tk.desc}</div>
+                <div class="item-meta">${claimed ? '已領取村長謝禮 ✓' : ready ? `已完成！請找青葉村村長（${vhLoc}）領取 +${tk.reward} 文` : `完成謝禮：${tk.reward} 文（找青葉村村長領取）`}</div>
               </div>
             </div>
           `;
@@ -1677,24 +1725,25 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     openHelp() {
       CF.Audio.play('ui');
-      this.openModal('山居歲月・操作指南', 'book');
+      this.openModal('設定與遊玩指南', 'book');
       const body = $('modal-body');
       body.innerHTML = `
         <div class="section-note">
           <strong>操作方式</strong><br/>
-          • <strong>手機觸控</strong>：在畫面左半邊任意滑動即浮現虛擬搖桿（也可點擊地面自動行走）；靠近物件後點擊右下角<strong>圓形動作按鈕</strong>即揮動工具完成勞動！<br/>
-          • <strong>電腦鍵盤</strong>：WASD / 方向鍵移動、空白鍵 / E 執行動作、1–6 切換快捷列、J 年中行事手帳、M 地圖、B 行囊。
+          • <strong>手機觸控</strong>：在畫面左半邊任意滑動即浮現虛擬搖桿（也可點擊地面自動行走）；靠近物件出現互動標示後，點擊右側<strong>圓形動作按鈕</strong>即執行！<br/>
+          • <strong>電腦鍵盤</strong>：WASD / 方向鍵移動、空白鍵 / E 執行動作、1–6 切換快捷列、J 手帳委託、M 地圖、B 行囊。
         </div>
         <div class="section-note">
-          <strong>真實田園工序</strong><br/>
-          • <strong>古民家整修</strong>：割草 → 掃除屋內積灰 → 備妥杉木與和紙修繕破洞屋頂與障子 → 土間竈門生火 → 修繕古井與錦鯉池。<br/>
-          • <strong>稻米加工</strong>：農田收成「帶殼稻穗」後，走進土間使用<strong>石臼脫穀</strong>成「越光白米」，再於竈門捏製飯糰與月見糰子！<br/>
-          • <strong>青葉村探索</strong>：用 3 份杉木修好南側斷橋，拜訪駄菓子屋婆婆、行商大叔、村長、三花貓與八月夏祭煙火廣場！
+          <strong>任務指引與領獎方式</strong><br/>
+          • 畫面左上角的<strong>任務指引條</strong>會顯示即時方向箭頭（↑↓←→）、目前進度與地點。<br/>
+          • 完成「青葉村振興委託」後，請找<strong>【青葉村村長】</strong>交談即可領取 80～120 文振興謝禮！
         </div>
-        <div style="text-align:right; margin-top:10px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; margin-top:12px;">
+          <button id="btn-open-audio-from-help" class="btn-secondary">音量與環境音設定</button>
           <button id="btn-reset-save" class="btn-danger">清除存檔重新開始</button>
         </div>
       `;
+      $('btn-open-audio-from-help').addEventListener('click', () => this.openAudioSettings());
       $('btn-reset-save').addEventListener('click', () => {
         CF.Audio.play('ui');
         this.openResetConfirm();

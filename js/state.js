@@ -314,12 +314,12 @@ window.ChillFarmer = window.ChillFarmer || {};
         merged.activeTarget = null;
         merged.activeChore = null;
         merged.fishing = { active: false };
-        // Anti-stuck spawn rescue: if a saved player overlaps any solid tile, nudge onto safe open floor!
+        // Anti-stuck spawn rescue: if a saved player overlaps any solid collider, nudge onto safe open floor!
         if (CF.World && merged.player) {
-          const r = 8;
           const px = merged.player.x, py = merged.player.y;
-          const pts = [[px - r, py], [px + r, py], [px - r, py + 7], [px + r, py + 7]];
-          const stuck = pts.some(([cx, cy]) => CF.World.isSolidTile(Math.floor(cx / CF.TILE), Math.floor(cy / CF.TILE), merged));
+          const stuck = CF.World.collidesWorldRect
+            ? CF.World.collidesWorldRect(px - 8, py, px + 8, py + 7, merged)
+            : false;
           if (stuck) {
             const hr = CF.HOUSE_RECT;
             const inHouse = px >= hr.x1 * CF.TILE && px <= (hr.x2 + 1) * CF.TILE && py >= hr.y1 * CF.TILE && py <= (hr.y2 + 1) * CF.TILE;
@@ -371,6 +371,10 @@ window.ChillFarmer = window.ChillFarmer || {};
         this.data.restorations[id] = true;
         const meta = CF.RESTORATIONS.find((r) => r.id === id);
         if (meta && CF.UI) CF.UI.toast(`完成整修里程碑：${meta.name}`);
+        const rewardQuest = this.getVillageQuests().find((q) => (q.restorationId === id || (Array.isArray(q.restorationIds) && q.restorationIds.includes(id))) && q.done && !this.data.villageRewardsClaimed[q.id]);
+        if (rewardQuest && CF.UI) {
+          CF.UI.toast(`振興委託完成！請找「青葉村村長」領取 +${rewardQuest.reward} 文謝禮！`);
+        }
         CF.Audio.play('restore');
         this.save();
         return true;
@@ -383,6 +387,10 @@ window.ChillFarmer = window.ChillFarmer || {};
         this.data.eventsCompleted[eventId] = true;
         const m = CF.MONTHS.find((x) => x.eventId === eventId);
         if (m && CF.UI) CF.UI.toast(`達成年中行事：${m.eventName}`);
+        const rewardQuest = this.getVillageQuests().find((q) => q.eventId === eventId && q.done && !this.data.villageRewardsClaimed[q.id]);
+        if (rewardQuest && CF.UI) {
+          CF.UI.toast(`振興委託完成！請找「青葉村村長」領取 +${rewardQuest.reward} 文謝禮！`);
+        }
         CF.Audio.play('restore');
         this.save();
         return true;
@@ -468,24 +476,120 @@ window.ChillFarmer = window.ChillFarmer || {};
       return res.month;
     },
 
-    getNextObjective() {
+    getVillageQuests() {
+      const s = this.data;
+      const fishCount = Object.keys(s.fishRecords || {}).length;
+      const photoCount = Array.isArray(s.photoAlbum) ? s.photoAlbum.length : 0;
+      const petCount = (s.dog.adopted ? 1 : 0) + (s.cat.befriended ? 1 : 0);
+      return [
+        { id: 'v_bridge', restorationId: 'repair_bridge', title: '修復通往青葉村的木橋', done: !!s.restorations.repair_bridge, progress: `${s.restorations.repair_bridge ? 1 : 0}/1`, reward: 80, desc: '讓古民家與青葉村重新連結起來！' },
+        { id: 'v_house', restorationId: 'repair_house', title: '修繕古民家破洞屋頂與障子', done: !!s.restorations.repair_house, progress: `${s.restorations.repair_house ? 1 : 0}/1`, reward: 95, desc: '讓百年古民家重新遮風擋雨！' },
+        { id: 'v_shrine', restorationId: 'restore_shrine', title: '整理山丘稻荷神社', done: !!s.restorations.restore_shrine, progress: `${s.restorations.restore_shrine ? 1 : 0}/1`, reward: 90, desc: '祈求青葉村四季風調雨順。' },
+        { id: 'v_pond', restorationId: 'restore_pond', title: '整修庭院錦鯉池', done: !!s.restorations.restore_pond, progress: `${s.restorations.restore_pond ? 1 : 0}/1`, reward: 100, desc: '打造典雅的日式山水池塘。' },
+        { id: 'v_pets', restorationIds: ['adopt_shiba', 'befriend_cat'], title: '收養小柴犬並收服三花貓', done: !!(s.dog.adopted && s.cat.befriended), progress: `${petCount}/2`, reward: 100, desc: '讓小豆與小花陪伴你度過山居四季。' },
+        { id: 'v_fish', title: '收集 3 種清溪魚種圖鑑', done: fishCount >= 3, progress: `${Math.min(3, fishCount)}/3`, reward: 110, desc: `清溪木棧道垂釣不同季節魚種（目前 ${fishCount}/3 種）。` },
+        { id: 'v_photo', title: '拍攝 2 張青葉村山野寫真', done: photoCount >= 2, progress: `${Math.min(2, photoCount)}/2`, reward: 110, desc: `製作底片相機拍攝野生動物或繡球花（目前 ${photoCount}/2 張）。` },
+        { id: 'v_festival', eventId: 'm08_festival', title: '參加八月夏祭夜空煙火大會', done: !!s.eventsCompleted.m08_festival, progress: `${s.eventsCompleted.m08_festival ? 1 : 0}/1`, reward: 120, desc: '八月造訪南岸夏祭廣場撈金魚或欣賞煙火！' }
+      ];
+    },
+
+    getUnclaimedVillageQuests() {
+      const s = this.data;
+      return this.getVillageQuests().filter((q) => q.done && !s.villageRewardsClaimed[q.id]);
+    },
+
+    getVillageHeadLocationLabel() {
+      const s = this.data;
+      const m = CF.MONTHS[s.monthIndex];
+      if (m.num === 8) return '南岸夏祭廣場';
+      if (m.num === 1) return '西北山丘稻荷神社';
+      return s.storyStep < 2 ? '古民家門前' : '南岸青葉村東側村長家';
+    },
+
+    getObjectiveInfo() {
       const s = this.data;
       const r = s.restorations;
-      if (s.storyStep === 0) return '與門前的青葉村村長交談';
-      if (!r.clean_yard) return `持鐮刀割除庭院高草（還差 ${Math.max(0, 5 - s.stats.weedsCleared)} 處）`;
-      if (!r.clean_house) return '走進古民家清掃屋內積灰';
-      if (!r.repair_house) return '備妥 2 杉木＋1 和紙修繕古民家屋頂與障子';
-      if (!r.light_hearth) return '在土間竈門投入 2 杉木生火';
-      if (!r.repair_bridge) return '收集 3 杉木修復南側通往青葉村的斷橋';
-      if (!r.repair_well) return '用 2 杉木修繕庭院古井轆轤';
-      if (!r.adopt_shiba) return '餵食庭院紙箱旁的小柴犬「小豆」收養牠';
-      if (!r.restore_pond) return '用 3 杉木＋2 溪石開鑿整修錦鯉池';
-      if (!r.restore_shrine) return '走上西北山階穿過雙鳥居參拜稻荷神社';
-      if (!r.befriend_cat) return '過橋去青葉村餵食三花貓「小花」';
+      const st = CF.World.stations;
+      const npcs = CF.World.getNpcPositions(s);
+      const T = CF.TILE;
+
+      // Priority 1: If ANY Village Revitalization Quest is done & unclaimed, guide player directly to Village Head!
+      const unclaimed = this.getUnclaimedVillageQuests();
+      if (unclaimed.length > 0) {
+        const q = unclaimed[0];
+        const vhLoc = this.getVillageHeadLocationLabel();
+        return {
+          isRewardReady: true,
+          count: unclaimed.length,
+          text: `可領獎(${unclaimed.length})！找青葉村村長領「${q.title}」+${q.reward}文`,
+          location: vhLoc,
+          targetX: npcs.villageHead.x,
+          targetY: npcs.villageHead.y
+        };
+      }
+
+      const doneSteps = CF.RESTORATIONS.filter((x) => r[x.id]).length;
+      const stepTag = `[${doneSteps}/${CF.RESTORATIONS.length}]`;
+      if (s.storyStep === 0) {
+        return { isRewardReady: false, text: `${stepTag} 與門前青葉村村長交談`, location: '古民家門前', targetX: npcs.villageHead.x, targetY: npcs.villageHead.y };
+      }
+      if (!r.clean_yard) {
+        const w = s.weeds.find((x) => !x.cleared) || { x: 16, y: 18 };
+        return { isRewardReady: false, text: `${stepTag} 割除庭院高草（${Math.min(5, s.stats.weedsCleared)}/5）`, location: '庭院農田', targetX: (w.x + 0.5) * T, targetY: (w.y + 0.5) * T };
+      }
+      if (!r.clean_house) {
+        const cleanCnt = s.dust.filter((d) => d.cleaned).length;
+        const d = s.dust.find((x) => !x.cleaned) || { x: 20, y: 11 };
+        return { isRewardReady: false, text: `${stepTag} 走進古民家清掃積灰（${cleanCnt}/${s.dust.length}）`, location: '古民家屋內', targetX: (d.x + 0.4) * T, targetY: (d.y + 0.4) * T };
+      }
+      if (!r.repair_house) {
+        const w = Math.min(2, this.getCount('wood')), p = Math.min(1, this.getCount('washi_paper'));
+        return { isRewardReady: false, text: `${stepTag} 修繕古民家（杉木 ${w}/2・和紙 ${p}/1）`, location: '古民家緣廊前', targetX: st.houseRepair.x * T, targetY: st.houseRepair.y * T };
+      }
+      if (!r.light_hearth) {
+        const w = Math.min(2, this.getCount('wood'));
+        return { isRewardReady: false, text: `${stepTag} 在土間竈門生火（杉木 ${w}/2）`, location: '屋內左側土間', targetX: st.kamado.x * T, targetY: st.kamado.y * T };
+      }
+      if (!r.repair_bridge) {
+        const w = Math.min(3, this.getCount('wood'));
+        return { isRewardReady: false, text: `${stepTag} 修復南側斷橋（杉木 ${w}/3）`, location: '南側清溪橋頭', targetX: st.bridgeRepair.x * T, targetY: st.bridgeRepair.y * T };
+      }
+      if (!r.repair_well) {
+        const w = Math.min(2, this.getCount('wood'));
+        return { isRewardReady: false, text: `${stepTag} 修繕庭院古井（杉木 ${w}/2）`, location: '庭院中央古井', targetX: st.well.x * T, targetY: st.well.y * T };
+      }
+      if (!r.adopt_shiba) {
+        return { isRewardReady: false, text: `${stepTag} 餵食紙箱小柴犬收養（需飯糰或溪魚）`, location: '古民家西側庭院', targetX: s.dog.x, targetY: s.dog.y };
+      }
+      if (!r.restore_pond) {
+        const w = Math.min(3, this.getCount('wood')), stn = Math.min(2, this.getCount('stone'));
+        return { isRewardReady: false, text: `${stepTag} 開鑿錦鯉池（杉木 ${w}/3・溪石 ${stn}/2）`, location: '庭院東側池塘', targetX: st.pond.x * T, targetY: st.pond.y * T };
+      }
+      if (!r.restore_shrine) {
+        return { isRewardReady: false, text: `${stepTag} 登石階參拜稻荷神社`, location: '西北山丘神社', targetX: st.shrine.x * T, targetY: st.shrine.y * T };
+      }
+      if (!r.befriend_cat) {
+        return { isRewardReady: false, text: `${stepTag} 餵食青葉村三花貓（需溪魚）`, location: '南岸青葉村口', targetX: s.cat.x, targetY: s.cat.y };
+      }
 
       const m = CF.MONTHS[s.monthIndex];
-      if (!s.eventsCompleted[m.eventId]) return `本月行事：${m.eventName}`;
-      return '享受四季田園慢活，收集完整十二月圖鑑！';
+      const evDone = CF.MONTHS.filter((x) => s.eventsCompleted[x.eventId]).length;
+      if (!s.eventsCompleted[m.eventId]) {
+        const evPos = m.num === 1 ? st.shrine
+          : m.num === 12 ? st.bellTower
+          : m.num === 8 ? st.festivalStall
+          : m.num === 10 ? st.bonfire
+          : m.num === 5 || m.num === 7 ? st.flagpole
+          : m.num === 6 ? st.hydrangea
+          : m.num === 4 ? st.bench
+          : st.engawaSeat;
+        return { isRewardReady: false, text: `行事(${evDone}/12)：${m.eventName}`, location: evPos.name || '青葉村', targetX: evPos.x * T, targetY: evPos.y * T };
+      }
+      return { isRewardReady: false, text: `田園慢活中（行事 ${evDone}/12・圖鑑收集）`, location: '自由探索', targetX: null, targetY: null };
+    },
+
+    getNextObjective() {
+      return this.getObjectiveInfo().text;
     }
   };
 

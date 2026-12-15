@@ -68,10 +68,9 @@ window.ChillFarmer = window.ChillFarmer || {};
     fill(13, 17, 19, 20, T.FARM);
     fill(24, 17, 28, 20, T.POND);
 
-    // 5. Sparkling Mountain River (y: 24..27) + West Waterfall
+    // 5. Sparkling Mountain River (y: 24..27) + West Mountain Cliff Waterfall Inlet (x: 2..6, y: 22..23)
     fill(0, 24, MAP_W - 1, 27, T.WATER);
-    fill(0, 23, 6, 23, T.WATER);
-    fill(3, 23, 5, 24, T.WATERFALL);
+    fill(2, 22, 6, 23, T.WATERFALL);
 
     // Fishing Pier & Repairable Village Bridge
     fill(16, 23, 17, 25, T.PIER);
@@ -186,18 +185,96 @@ window.ChillFarmer = window.ChillFarmer || {};
       if (ty >= 3 && ty <= 5 && tx >= 5 && tx <= 8) return true;
       if (ty >= 4 && ty <= 5 && tx >= 11 && tx <= 13) return true;
 
-      // Dagashiya & Village Head house footprints
+      // Dagashiya & Village Head house footprints (matching full painted wall width!)
       if (ty >= 28 && ty <= 30 && tx >= 14 && tx <= 20) return true;
-      if (ty >= 28 && ty <= 30 && tx >= 28 && tx <= 32) return true;
+      if (ty >= 28 && ty <= 30 && tx >= 27 && tx <= 33) return true;
 
-      // Well & Irori pit solid centers
-      if (tx === 21 && ty === 18) return true;
+      // Well basin (y=17 matches painted stone curb!) & Irori pit solid center
+      if (tx === 21 && ty === 17) return true;
       if (tx === 23 && ty === 11) return true;
 
-      // Tree trunks
-      for (let i = 0; i < trees.length; i++) {
-        if (trees[i].x === tx && trees[i].y === ty) return true;
+      return false;
+    }
+
+    // Pixel-accurate solid footprint check matching actual visible bases of buildings, trees, lanterns, benches, well & props!
+    function collidesWorldRect(x1, y1, x2, y2, state) {
+      const T = CF.TILE;
+      // 1. Check tile grid barriers at all 4 corners
+      const pts = [[x1, y1], [x2, y1], [x1, y2], [x2, y2]];
+      for (let i = 0; i < pts.length; i++) {
+        if (isSolidTile(Math.floor(pts[i][0] / T), Math.floor(pts[i][1] / T), state)) return true;
       }
+
+      const hit = (bx1, by1, bx2, by2) => x1 < bx2 && x2 > bx1 && y1 < by2 && y2 > by1;
+
+      // 2. Building lower wall skirts matching exact visual widths (leaving porch steps & NPCs fully reachable!)
+      if (hit(14.3 * T, 28.0 * T, 20.7 * T, 31.35 * T)) return true; // Dagashiya walls
+      if (hit(27.4 * T, 28.0 * T, 33.6 * T, 31.35 * T)) return true; // Village Head house walls
+      if (hit(4.3 * T, 3.2 * T, 9.3 * T, 6.0 * T)) return true;      // Inari Shrine base
+      if (hit(10.4 * T, 4.0 * T, 14.0 * T, 6.15 * T)) return true;   // Bell Tower base
+
+      // 3. Stone Well exact stone curb base (cx = 21.5, bottomY = 18.0)
+      if (hit(20.7 * T, 16.95 * T, 22.3 * T, 17.95 * T)) return true;
+
+      // 4. Tree & Bamboo trunks ONLY (never blocking the leafy canopy above!)
+      for (let i = 0; i < trees.length; i++) {
+        const tr = trees[i];
+        const cx = tr.x * T + 16;
+        const by = (tr.y + 0.85) * T;
+        if (hit(cx - 9, by - 12, cx + 9, by + 2)) return true;
+      }
+
+      // 5. Stone Lantern pedestals (narrow base so players never get wedged behind them!)
+      for (let i = 0; i < lanterns.length; i++) {
+        const ln = lanterns[i];
+        const cx = (ln.x + 0.5) * T;
+        const by = (ln.y + 0.82) * T;
+        if (hit(cx - 8, by - 10, cx + 8, by + 2)) return true;
+      }
+
+      // 6. Wooden Signpost posts
+      for (let i = 0; i < signposts.length; i++) {
+        const sg = signposts[i];
+        const cx = (sg.x + 0.5) * T;
+        const by = (sg.y + 0.8) * T;
+        if (hit(cx - 6, by - 8, cx + 6, by + 2)) return true;
+      }
+
+      // 7. Hydrangea bush, benches, flagpole socket, doghouse, bonfire, festival stall, unchopped logs/rocks
+      const hydX = (stations.hydrangea.x + 0.5) * T, hydY = (stations.hydrangea.y + 0.85) * T;
+      if (hit(hydX - 16, hydY - 14, hydX + 16, hydY + 2)) return true;
+
+      const b1x = (stations.bench.x + 0.5) * T, b1y = (stations.bench.y + 0.65) * T;
+      if (hit(b1x - 18, b1y - 10, b1x + 18, b1y + 3)) return true;
+      const b2x = (stations.festivalBench.x + 0.5) * T, b2y = (stations.festivalBench.y + 0.65) * T;
+      if (hit(b2x - 18, b2y - 10, b2x + 18, b2y + 3)) return true;
+
+      const fpx = (stations.flagpole.x + 0.5) * T, fpy = (stations.flagpole.y + 0.7) * T;
+      if (hit(fpx - 7, fpy - 8, fpx + 7, fpy + 2)) return true;
+
+      if (state) {
+        if (state.crafted && state.crafted.doghouse) {
+          if (hit(13.55 * T, 14.9 * T, 14.85 * T, 15.6 * T)) return true;
+        }
+        const month = CF.MONTHS[state.monthIndex];
+        if (month && month.num === 8) {
+          // August Festival Yatai Stall solid counter footprint (39.5*T, 32.0*T)
+          if (hit(37.7 * T, 30.6 * T, 41.3 * T, 31.95 * T)) return true;
+        }
+        if (month && month.num === 10 && stations.bonfire) {
+          const bfx = stations.bonfire.x * T, bfy = stations.bonfire.y * T;
+          if (hit(bfx - 14, bfy - 8, bfx + 14, bfy + 8)) return true;
+        }
+        if (Array.isArray(state.logs)) {
+          for (let i = 0; i < state.logs.length; i++) {
+            const l = state.logs[i];
+            if (l.chopped) continue;
+            const lx = (l.x + 0.5) * T, ly = (l.y + 0.8) * T;
+            if (hit(lx - 11, ly - 10, lx + 11, ly + 2)) return true;
+          }
+        }
+      }
+
       return false;
     }
 
@@ -232,7 +309,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       };
     }
 
-    return { tiles, trees, stations, signposts, lanterns, isSolidTile, getNpcPositions };
+    return { tiles, trees, stations, signposts, lanterns, isSolidTile, collidesWorldRect, getNpcPositions };
   }
 
   CF.World = createWorldData();

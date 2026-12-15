@@ -238,7 +238,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       const gx0 = Math.max(0, Math.min(W - 1, Math.floor(goalPx / TILE)));
       const gy0 = Math.max(0, Math.min(H - 1, Math.floor(goalPy / TILE)));
 
-      const walkable = (tx, ty) => !CF.World.isSolidTile(tx, ty, s);
+      const walkable = (tx, ty) => !this.collidesPlayer(tx * TILE + 16, ty * TILE + 16);
 
       // Build candidate goal tiles: exact tile if walkable; if solid interactive object (well/pond/bridge/house), pick adjacent walkable tile; if pure water/cliff, unreachable!
       const goals = [];
@@ -250,13 +250,28 @@ window.ChillFarmer = window.ChillFarmer || {};
         const isPureBarrier = clickedTile === CF.T.WATER || clickedTile === CF.T.WATERFALL || clickedTile === CF.T.CLIFF;
         if (isPureBarrier) return null;
         clickedSolid = true;
-        const nbrs = [[0, 1], [0, -1], [-1, 0], [1, 0], [-1, 1], [1, 1], [-1, -1], [1, -1]];
-        nbrs.forEach(([dx, dy]) => {
+        // Prefer the 4 cardinal adjacent tiles first (~32px from object center, guaranteed inside tightened interaction radii!)
+        const cardinals = [[0, 1], [0, -1], [-1, 0], [1, 0]];
+        cardinals.forEach(([dx, dy]) => {
           const nx = gx0 + dx, ny = gy0 + dy;
-          if (nx >= 0 && ny >= 0 && nx < W && ny < H && walkable(nx, ny)) {
-            goals.push([nx, ny]);
-          }
+          if (nx >= 0 && ny >= 0 && nx < W && ny < H && walkable(nx, ny)) goals.push([nx, ny]);
         });
+        if (!goals.length) {
+          const diags = [[-1, 1], [1, 1], [-1, -1], [1, -1]];
+          diags.forEach(([dx, dy]) => {
+            const nx = gx0 + dx, ny = gy0 + dy;
+            if (nx >= 0 && ny >= 0 && nx < W && ny < H && walkable(nx, ny)) goals.push([nx, ny]);
+          });
+        }
+        if (!goals.length && (clickedTile === CF.T.POND || clickedTile === CF.T.BRIDGE)) {
+          for (let dy = -2; dy <= 2; dy++) {
+            for (let dx = -2; dx <= 2; dx++) {
+              if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
+              const nx = gx0 + dx, ny = gy0 + dy;
+              if (nx >= 0 && ny >= 0 && nx < W && ny < H && walkable(nx, ny)) goals.push([nx, ny]);
+            }
+          }
+        }
       }
       if (!goals.length) return null;
 
@@ -357,7 +372,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       const p = s.player;
       p.sitting = false;
 
-      if (Math.hypot(wx - p.x, wy - p.y) < 34) {
+      if (Math.hypot(wx - p.x, wy - p.y) < 20) {
         this.movePath = null;
         this.triggerPrimaryAction();
         return;
@@ -377,7 +392,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       this.moveTarget = {
         x: res.points[res.points.length - 1].x,
         y: res.points[res.points.length - 1].y,
-        autoInteract: res.autoInteract || isInteractiveTap
+        autoInteract: isInteractiveTap
       };
       this.stuckTimer = 0;
       this.lastProgressDist = Infinity;
@@ -387,30 +402,39 @@ window.ChillFarmer = window.ChillFarmer || {};
     isTapOnInteractable(wx, wy, s) {
       const st = CF.World.stations;
       const month = CF.MONTHS[s.monthIndex];
-      const hit = (x, y, r = 28) => Math.hypot(x - wx, y - wy) <= r;
+      const hit = (x, y, r = 20) => Math.hypot(x - wx, y - wy) <= r;
       const npcs = CF.World.getNpcPositions(s);
-      if (hit(npcs.villageHead.x, npcs.villageHead.y, 32) || hit(npcs.oldLady.x, npcs.oldLady.y, 32) || hit(npcs.peddler.x, npcs.peddler.y, 32) || hit(npcs.miko.x, npcs.miko.y, 32)) return true;
-      if (hit(s.dog.x, s.dog.y, 30) || hit(s.cat.x, s.cat.y, 30)) return true;
-      if (s.dust.some((d) => !d.cleaned && hit((d.x + 0.4) * TILE, (d.y + 0.4) * TILE, 26))) return true;
-      if (s.weeds.some((w) => !w.cleared && hit((w.x + 0.5) * TILE, (w.y + 0.5) * TILE, 26))) return true;
-      if (s.logs.some((l) => !l.chopped && hit((l.x + 0.5) * TILE, (l.y + 0.5) * TILE, 28))) return true;
-      if (s.forage.some((f) => !f.picked && hit((f.x + 0.5) * TILE, (f.y + 0.5) * TILE, 26))) return true;
-      if (s.bugs.some((b) => !b.caught && !(b.fleeTimer > 0) && hit(b.x, b.y, 28))) return true;
-      if (s.wildlife.some((w) => w.visible && hit(w.x, w.y, 32))) return true;
-      if (CF.World.signposts && CF.World.signposts.some((sg) => hit((sg.x + 0.5) * TILE, (sg.y + 0.6) * TILE, 28))) return true;
-      const alwaysActiveStations = ['kamado', 'waterJar', 'workbench', 'stoneMill', 'irori', 'futon', 'engawaSeat', 'well', 'pond', 'shrine', 'bellTower', 'bench', 'festivalBench', 'pier'];
-      for (let i = 0; i < alwaysActiveStations.length; i++) {
-        const pt = st[alwaysActiveStations[i]];
-        if (pt && hit(pt.x * TILE, pt.y * TILE, 30)) return true;
+      if (hit(npcs.villageHead.x, npcs.villageHead.y - 16, 22) || hit(npcs.oldLady.x, npcs.oldLady.y - 16, 22) || hit(npcs.peddler.x, npcs.peddler.y - 16, 22) || hit(npcs.miko.x, npcs.miko.y - 16, 22)) return true;
+      if (hit(s.dog.x, s.dog.y - 8, 20) || hit(s.cat.x, s.cat.y - 8, 20)) return true;
+      if (s.dust.some((d) => !d.cleaned && hit((d.x + 0.45) * TILE, (d.y + 0.45) * TILE, 18))) return true;
+      if (s.weeds.some((w) => !w.cleared && hit((w.x + 0.5) * TILE, (w.y + 0.55) * TILE, 18))) return true;
+      if (s.logs.some((l) => !l.chopped && hit((l.x + 0.5) * TILE, (l.y + 0.55) * TILE, 20))) return true;
+      if (s.forage.some((f) => !f.picked && hit((f.x + 0.5) * TILE, (f.y + 0.55) * TILE, 18))) return true;
+      if (s.bugs.some((b) => !b.caught && !(b.fleeTimer > 0) && hit(b.x, b.y, 20))) return true;
+      if (s.wildlife.some((w) => w.visible && hit(w.x, w.y - 6, 22))) return true;
+      if (CF.World.signposts && CF.World.signposts.some((sg) => hit((sg.x + 0.5) * TILE, (sg.y + 0.5) * TILE, 18))) return true;
+      // Tight pond footprint check
+      const pr = CF.POND_RECT;
+      if (wx >= pr.x1 * TILE - 4 && wx <= (pr.x2 + 1) * TILE + 4 && wy >= pr.y1 * TILE - 4 && wy <= (pr.y2 + 1) * TILE + 4) return true;
+      const stationRadii = [
+        ['kamado', 22], ['waterJar', 18], ['workbench', 22], ['stoneMill', 20],
+        ['irori', 22], ['futon', 22], ['engawaSeat', 22], ['well', 26],
+        ['shrine', 30], ['bellTower', 26], ['pier', 24]
+      ];
+      for (let i = 0; i < stationRadii.length; i++) {
+        const pt = st[stationRadii[i][0]];
+        if (pt && hit(pt.x * TILE, pt.y * TILE, stationRadii[i][1])) return true;
       }
-      if (!s.restorations.repair_house && hit(st.houseRepair.x * TILE, st.houseRepair.y * TILE, 30)) return true;
-      if (!s.restorations.repair_bridge && hit(st.bridgeRepair.x * TILE, st.bridgeRepair.y * TILE, 30)) return true;
-      if ((month.num === 6 || month.num === 7) && hit(st.hydrangea.x * TILE, st.hydrangea.y * TILE, 30)) return true;
-      if ((month.num === 7 || (month.num === 5 && s.crafted.koinobori)) && hit(st.flagpole.x * TILE, st.flagpole.y * TILE, 32)) return true;
-      if (month.num === 10 && st.bonfire && hit(st.bonfire.x * TILE, st.bonfire.y * TILE, 32)) return true;
-      if (month.num === 8 && st.festivalStall && hit(st.festivalStall.x * TILE, st.festivalStall.y * TILE, 36)) return true;
+      if (hit((st.bench.x + 0.5) * TILE, (st.bench.y + 0.5) * TILE, 26)) return true;
+      if (hit((st.festivalBench.x + 0.5) * TILE, (st.festivalBench.y + 0.5) * TILE, 26)) return true;
+      if (!s.restorations.repair_house && hit(st.houseRepair.x * TILE, st.houseRepair.y * TILE, 22)) return true;
+      if (!s.restorations.repair_bridge && hit(st.bridgeRepair.x * TILE, st.bridgeRepair.y * TILE, 24)) return true;
+      if ((month.num === 6 || month.num === 7) && hit((st.hydrangea.x + 0.5) * TILE, (st.hydrangea.y + 0.5) * TILE, 22)) return true;
+      if ((month.num === 7 || (month.num === 5 && s.crafted.koinobori)) && hit((st.flagpole.x + 0.5) * TILE, st.flagpole.y * TILE, 22)) return true;
+      if (month.num === 10 && st.bonfire && hit(st.bonfire.x * TILE, st.bonfire.y * TILE, 22)) return true;
+      if (month.num === 8 && st.festivalStall && hit(st.festivalStall.x * TILE, (st.festivalStall.y - 0.8) * TILE, 32)) return true;
       const dr = s.dryingRack || { drying: 0, ready: 0 };
-      if ((dr.ready > 0 || dr.drying > 0 || CF.State.getCount('persimmon') > 0 || month.season === 'autumn') && hit(st.dryingRack.x * TILE, st.dryingRack.y * TILE, 30)) return true;
+      if ((dr.ready > 0 || dr.drying > 0 || CF.State.getCount('persimmon') > 0 || month.season === 'autumn') && hit(st.dryingRack.x * TILE, st.dryingRack.y * TILE, 20)) return true;
       const ftx = Math.floor(wx / TILE), fty = Math.floor(wy / TILE);
       const plot = s.plots[`${ftx},${fty}`];
       if (plot && !s.weeds.some((w) => !w.cleared && w.x === plot.x && w.y === plot.y) && this.getFarmActionInfo(plot)) return true;
@@ -629,12 +653,7 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     collidesPlayer(px, py) {
-      const r = 8;
-      const pts = [[px - r, py], [px + r, py], [px - r, py + 7], [px + r, py + 7]];
-      for (let i = 0; i < pts.length; i++) {
-        if (CF.World.isSolidTile(Math.floor(pts[i][0] / TILE), Math.floor(pts[i][1] / TILE), CF.State.data)) return true;
-      }
-      return false;
+      return CF.World.collidesWorldRect(px - 8, py, px + 8, py + 7, CF.State.data);
     },
 
     updateDog(dt) {
@@ -727,42 +746,43 @@ window.ChillFarmer = window.ChillFarmer || {};
       const add = (dist, priority, shortLabel, tool, action, tileX, tileY, wx, wy, hint) =>
         candidates.push({ dist, priority, shortLabel, tool, action, tileX, tileY, wx, wy, hint: hint || '' });
 
-      // NPCs (Village Head, Old Lady, Traveling Peddler, Shrine Miko Kaede — dynamic seasonal schedules!)
+      // NPCs (Village Head, Old Lady, Traveling Peddler, Shrine Miko Kaede — tightened proximity!)
       const npcs = CF.World.getNpcPositions(s);
+      const unclaimedCnt = CF.State.getUnclaimedVillageQuests().length;
       const vhDist = Math.hypot(npcs.villageHead.x - p.x, npcs.villageHead.y - p.y);
-      if (vhDist < 54) add(vhDist, 14, '村長', 'talk', () => this.talkVillageHead(), undefined, undefined, npcs.villageHead.x, npcs.villageHead.y - 54, '青葉村村長・振興委託');
+      if (vhDist < 42) add(vhDist, 14, unclaimedCnt > 0 ? '領取謝禮' : '村長', unclaimedCnt > 0 ? 'coin' : 'talk', () => this.talkVillageHead(), undefined, undefined, npcs.villageHead.x, npcs.villageHead.y - 54, unclaimedCnt > 0 ? `村長有 ${unclaimedCnt} 項獎勵可領！` : '青葉村村長・振興委託');
 
       const olDist = Math.hypot(npcs.oldLady.x - p.x, npcs.oldLady.y - p.y);
-      if (olDist < 56) add(olDist, 13, '雜貨舖', 'shop', () => this.talkOldLady(), undefined, undefined, npcs.oldLady.x, npcs.oldLady.y - 54, '駄菓子屋婆婆・商店');
+      if (olDist < 44) add(olDist, 13, '雜貨舖', 'shop', () => this.talkOldLady(), undefined, undefined, npcs.oldLady.x, npcs.oldLady.y - 54, '駄菓子屋婆婆・商店');
 
       const pedDist = Math.hypot(npcs.peddler.x - p.x, npcs.peddler.y - p.y);
-      if (pedDist < 54) add(pedDist, 13, '行商', 'coin', () => this.talkPeddler(), undefined, undefined, npcs.peddler.x, npcs.peddler.y - 54, '行商大叔・物產收購');
+      if (pedDist < 42) add(pedDist, 13, '行商', 'coin', () => this.talkPeddler(), undefined, undefined, npcs.peddler.x, npcs.peddler.y - 54, '行商大叔・物產收購');
 
       const mikoDist = Math.hypot(npcs.miko.x - p.x, npcs.miko.y - p.y);
-      if (mikoDist < 54) add(mikoDist, 13, '巫女・楓', 'shrine', () => this.talkMiko(), undefined, undefined, npcs.miko.x, npcs.miko.y - 54, s.dailyFlags.mikoBlessed ? '稻荷神社巫女・楓' : '稻荷神社巫女・祈福+15體');
+      if (mikoDist < 42) add(mikoDist, 13, '巫女・楓', 'shrine', () => this.talkMiko(), undefined, undefined, npcs.miko.x, npcs.miko.y - 54, s.dailyFlags.mikoBlessed ? '稻荷神社巫女・楓' : '稻荷神社巫女・祈福+15體');
 
       // Interior Dust
       s.dust.forEach((d) => {
         if (d.cleaned) return;
-        const dist = Math.hypot((d.x + 0.4) * TILE - p.x, (d.y + 0.4) * TILE - p.y);
-        if (dist < 46) add(dist, 11, '打掃', 'broom', () => this.cleanDust(d), undefined, undefined, (d.x + 0.45) * TILE, (d.y - 0.1) * TILE, '掃除積灰（耗4體力）');
+        const dist = Math.hypot((d.x + 0.45) * TILE - p.x, (d.y + 0.45) * TILE - p.y);
+        if (dist < 36) add(dist, 11, '打掃', 'broom', () => this.cleanDust(d), undefined, undefined, (d.x + 0.45) * TILE, (d.y - 0.1) * TILE, '掃除積灰（耗4體力）');
       });
 
       // Overgrown Tall Grass
       s.weeds.forEach((w) => {
         if (w.cleared) return;
         const dist = Math.hypot((w.x + 0.5) * TILE - p.x, (w.y + 0.5) * TILE - p.y);
-        if (dist < 44) add(dist, 10, '割草', 'sickle', () => this.clearWeed(w), w.x, w.y, undefined, undefined, '割除高草（耗3體力）');
+        if (dist < 36) add(dist, 10, '割草', 'sickle', () => this.clearWeed(w), w.x, w.y, (w.x + 0.5) * TILE, (w.y - 0.1) * TILE, '割除高草（耗3體力）');
       });
 
       // Cedar Logs / Stones / Bamboo
       s.logs.forEach((l) => {
         if (l.chopped) return;
-        const dist = Math.hypot((l.x + 0.5) * TILE - p.x, (l.y + 0.5) * TILE - p.y);
-        if (dist < 46) {
+        const dist = Math.hypot((l.x + 0.5) * TILE - p.x, (l.y + 0.55) * TILE - p.y);
+        if (dist < 38) {
           const lbl = l.kind === 'stone' ? '採石' : l.kind === 'bamboo' ? '砍竹' : '劈柴';
           const hint = l.kind === 'stone' ? '溪石 +2（耗6體力）' : l.kind === 'bamboo' ? '青竹 +2（耗6體力）' : '杉木 +2（耗6體力）';
-          add(dist, 10, lbl, l.kind === 'stone' ? 'hammer' : 'axe', () => this.harvestNode(l), l.x, l.y, undefined, undefined, hint);
+          add(dist, 10, lbl, l.kind === 'stone' ? 'hammer' : 'axe', () => this.harvestNode(l), l.x, l.y, (l.x + 0.5) * TILE, (l.y - 0.15) * TILE, hint);
         }
       });
 
@@ -770,40 +790,40 @@ window.ChillFarmer = window.ChillFarmer || {};
       s.forage.forEach((f) => {
         if (f.picked) return;
         const dist = Math.hypot((f.x + 0.5) * TILE - p.x, (f.y + 0.5) * TILE - p.y);
-        if (dist < 44) add(dist, 10, '採集', CF.ITEMS[f.itemId].icon, () => this.pickForage(f), f.x, f.y, undefined, undefined, `採集 ${CF.ITEMS[f.itemId].name}`);
+        if (dist < 34) add(dist, 10, '採集', CF.ITEMS[f.itemId].icon, () => this.pickForage(f), f.x, f.y, (f.x + 0.5) * TILE, (f.y - 0.15) * TILE, `採集 ${CF.ITEMS[f.itemId].name}`);
       });
 
       // Catchable Bugs (skip currently startled/fleeing bugs!)
       s.bugs.forEach((b) => {
         if (b.caught || b.fleeTimer > 0) return;
         const dist = Math.hypot(b.x - p.x, b.y - p.y);
-        if (dist < 54) add(dist, 11, '捕蟲', 'bug_net', () => this.catchBug(b), undefined, undefined, b.x, b.y - 16, s.upgrades.bug_net ? `${CF.ITEMS[b.itemId].name}（耗3體力）` : '需於雜貨舖購捕蟲網');
+        if (dist < 42) add(dist, 11, '捕蟲', 'bug_net', () => this.catchBug(b), undefined, undefined, b.x, b.y - 18, s.upgrades.bug_net ? `${CF.ITEMS[b.itemId].name}（耗3體力）` : '需於雜貨舖購捕蟲網');
       });
 
       // Photographable Wildlife
       s.wildlife.forEach((w) => {
         if (!w.visible) return;
         const dist = Math.hypot(w.x - p.x, w.y - p.y);
-        if (dist < 68) add(dist, 11, '拍照', 'camera', () => this.snapWildlife(w), undefined, undefined, w.x, w.y - 26, s.crafted.camera ? `拍攝 ${w.name}` : '需先DIY底片相機');
+        if (dist < 48) add(dist, 11, '拍照', 'camera', () => this.snapWildlife(w), undefined, undefined, w.x, w.y - 28, s.crafted.camera ? `拍攝 ${w.name}` : '需先DIY底片相機');
       });
 
       // June Hydrangea
-      const hydDist = Math.hypot(st.hydrangea.x * TILE - p.x, st.hydrangea.y * TILE - p.y);
-      if (hydDist < 50 && (month.num === 6 || month.num === 7)) {
+      const hydDist = Math.hypot((st.hydrangea.x + 0.5) * TILE - p.x, (st.hydrangea.y + 0.6) * TILE - p.y);
+      if (hydDist < 40 && (month.num === 6 || month.num === 7)) {
         add(hydDist, 10, '賞繡球', 'camera', () => this.interactHydrangea(), undefined, undefined, (st.hydrangea.x + 0.5) * TILE, (st.hydrangea.y - 0.5) * TILE, s.crafted.camera ? '拍攝梅雨繡球花' : '欣賞梅雨繡球花');
       }
 
       // Pets
       const dogDist = Math.hypot(s.dog.x - p.x, s.dog.y - p.y);
-      if (dogDist < 48) add(dogDist, 12, s.dog.adopted ? '撫摸小豆' : '收養小柴', 'dog', () => this.interactDog(), undefined, undefined, s.dog.x, s.dog.y - 46, s.dog.adopted ? `柴犬小豆 ♥${s.dog.affection || 0}/5` : '餵飯糰或溪魚收養');
+      if (dogDist < 38) add(dogDist, 12, s.dog.adopted ? '撫摸小豆' : '收養小柴', 'dog', () => this.interactDog(), undefined, undefined, s.dog.x, s.dog.y - 46, s.dog.adopted ? `柴犬小豆 ♥${s.dog.affection || 0}/5` : '餵飯糰或溪魚收養');
 
       const catDist = Math.hypot(s.cat.x - p.x, s.cat.y - p.y);
-      if (catDist < 48) add(catDist, 12, s.cat.befriended ? '撫摸小花' : '餵三花貓', 'cat', () => this.interactCat(), undefined, undefined, s.cat.x, s.cat.y - 34, s.cat.befriended ? `三花貓小花 ♥${s.cat.affection || 0}/5` : '餵新鮮溪魚收服');
+      if (catDist < 38) add(catDist, 12, s.cat.befriended ? '撫摸小花' : '餵三花貓', 'cat', () => this.interactCat(), undefined, undefined, s.cat.x, s.cat.y - 38, s.cat.befriended ? `三花貓小花 ♥${s.cat.affection || 0}/5` : '餵新鮮溪魚收服');
 
       // Kominka Interior Stations
       const kamadoDist = Math.hypot(st.kamado.x * TILE - p.x, st.kamado.y * TILE - p.y);
       const iroriDist = Math.hypot(st.irori.x * TILE - p.x, st.irori.y * TILE - p.y);
-      if (kamadoDist < 50 || iroriDist < 50) {
+      if (kamadoDist < 40 || iroriDist < 40) {
         const useKamado = kamadoDist <= iroriDist;
         const hx = useKamado ? st.kamado.x * TILE : st.irori.x * TILE;
         const hy = (useKamado ? st.kamado.y : st.irori.y) * TILE - 22;
@@ -811,30 +831,30 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
 
       const wjDist = Math.hypot(st.waterJar.x * TILE - p.x, st.waterJar.y * TILE - p.y);
-      if (wjDist < 40) add(wjDist, 12, s.kamadoWater >= s.maxKamadoWater ? '水甕已滿' : '填水入甕', 'water', () => this.interactWaterJar(), undefined, undefined, st.waterJar.x * TILE + 8, st.waterJar.y * TILE - 18, `土間水甕 ${s.kamadoWater}/${s.maxKamadoWater}`);
+      if (wjDist < 34) add(wjDist, 12, s.kamadoWater >= s.maxKamadoWater ? '水甕已滿' : '填水入甕', 'water', () => this.interactWaterJar(), undefined, undefined, st.waterJar.x * TILE + 8, st.waterJar.y * TILE - 18, `土間水甕 ${s.kamadoWater}/${s.maxKamadoWater}`);
 
       const wbDist = Math.hypot(st.workbench.x * TILE - p.x, st.workbench.y * TILE - p.y);
-      if (wbDist < 46) add(wbDist, 12, 'DIY製作', 'hammer', () => CF.UI.openWorkbench(), undefined, undefined, st.workbench.x * TILE + 8, st.workbench.y * TILE - 18, '木工作業台（耗6體力）');
+      if (wbDist < 38) add(wbDist, 12, 'DIY製作', 'hammer', () => CF.UI.openWorkbench(), undefined, undefined, st.workbench.x * TILE + 8, st.workbench.y * TILE - 18, '木工作業台（耗6體力）');
 
       const millDist = Math.hypot(st.stoneMill.x * TILE - p.x, st.stoneMill.y * TILE - p.y);
-      if (millDist < 46) add(millDist, 12, '脫穀石臼', 'mill', () => CF.UI.openStoneMill(), undefined, undefined, st.stoneMill.x * TILE, st.stoneMill.y * TILE - 20, `稻穗碾米（持有${CF.State.getCount('rice')}）`);
+      if (millDist < 38) add(millDist, 12, '脫穀石臼', 'mill', () => CF.UI.openStoneMill(), undefined, undefined, st.stoneMill.x * TILE, st.stoneMill.y * TILE - 20, `稻穗碾米（持有${CF.State.getCount('rice')}）`);
 
       if (!s.restorations.repair_house) {
         const repDist = Math.hypot(st.houseRepair.x * TILE - p.x, st.houseRepair.y * TILE - p.y);
-        if (repDist < 46) add(repDist, 12, '修繕古民家', 'hammer', () => this.repairHouse(), undefined, undefined, st.houseRepair.x * TILE, st.houseRepair.y * TILE - 24, '需 2 杉木＋1 和紙');
+        if (repDist < 38) add(repDist, 12, '修繕古民家', 'hammer', () => this.repairHouse(), undefined, undefined, st.houseRepair.x * TILE, st.houseRepair.y * TILE - 24, '需 2 杉木＋1 和紙');
       }
 
       const futonDist = Math.hypot(st.futon.x * TILE - p.x, st.futon.y * TILE - p.y);
-      if (futonDist < 48) add(futonDist, 12, '就寢', 'sleep', () => CF.UI.openSleepConfirm(), undefined, undefined, st.futon.x * TILE, st.futon.y * TILE - 22, '回滿體力・推進隔日/下月');
+      if (futonDist < 38) add(futonDist, 12, '就寢', 'sleep', () => CF.UI.openSleepConfirm(), undefined, undefined, st.futon.x * TILE, st.futon.y * TILE - 22, '回滿體力・推進隔日/下月');
 
       const dr = s.dryingRack || { drying: 0, ready: 0 };
       const drDist = Math.hypot(st.dryingRack.x * TILE - p.x, st.dryingRack.y * TILE - p.y);
-      if (drDist < 42 && (dr.ready > 0 || dr.drying > 0 || CF.State.getCount('persimmon') > 0 || month.season === 'autumn')) {
+      if (drDist < 36 && (dr.ready > 0 || dr.drying > 0 || CF.State.getCount('persimmon') > 0 || month.season === 'autumn')) {
         add(drDist, 11, dr.ready > 0 ? '收吊柿乾' : '緣廊吊柿', 'persimmon', () => CF.UI.openDryingRack(), undefined, undefined, st.dryingRack.x * TILE, st.dryingRack.y * TILE - 32, dr.ready > 0 ? `可收 ${dr.ready} 串柿乾` : `晾曬中 ${dr.drying}/4`);
       }
 
       const engawaDist = Math.hypot(st.engawaSeat.x * TILE - p.x, st.engawaSeat.y * TILE - p.y);
-      if (engawaDist < 54) {
+      if (engawaDist < 38) {
         if (month.num === 2 && !s.setsubunDone) {
           add(engawaDist, 11, '節分撒豆', 'sakura', () => this.doSetsubun(), undefined, undefined, st.engawaSeat.x * TILE, st.engawaSeat.y * TILE - 22, '2月節分行事（+30文）');
         } else {
@@ -844,32 +864,34 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
 
       // Courtyard Flagpole Ceremonies (May Koinobori & July Tanabata Wish!)
-      const fpDist = Math.hypot(st.flagpole.x * TILE - p.x, st.flagpole.y * TILE - p.y);
-      if (fpDist < 50 && (month.num === 5 || month.num === 7)) {
-        if (month.num === 7) add(fpDist, 11, '七夕許願', 'bamboo', () => CF.UI.openTanabataWish(), undefined, undefined, st.flagpole.x * TILE, (st.flagpole.y - 1.5) * TILE, '掛五色短冊獲四季祝福');
-        else if (s.crafted.koinobori) add(fpDist, 11, '升鯉魚旗', 'koi', () => this.celebrateKoinobori(), undefined, undefined, st.flagpole.x * TILE, (st.flagpole.y - 1.5) * TILE, '5月端午鯉魚旗儀式');
+      const fpDist = Math.hypot((st.flagpole.x + 0.5) * TILE - p.x, (st.flagpole.y + 0.5) * TILE - p.y);
+      if (fpDist < 38 && (month.num === 5 || month.num === 7)) {
+        if (month.num === 7) add(fpDist, 11, '七夕許願', 'bamboo', () => CF.UI.openTanabataWish(), undefined, undefined, (st.flagpole.x + 0.5) * TILE, (st.flagpole.y - 1.5) * TILE, '掛五色短冊獲四季祝福');
+        else if (s.crafted.koinobori) add(fpDist, 11, '升鯉魚旗', 'koi', () => this.celebrateKoinobori(), undefined, undefined, (st.flagpole.x + 0.5) * TILE, (st.flagpole.y - 1.5) * TILE, '5月端午鯉魚旗儀式');
       }
 
       // October Yard Leaf-Bonfire Yakiimo Roasting!
       if (month.num === 10 && st.bonfire) {
         const bfDist = Math.hypot(st.bonfire.x * TILE - p.x, st.bonfire.y * TILE - p.y);
-        if (bfDist < 52) add(bfDist, 12, '焚火烤地瓜', 'sweetpotato', () => this.roastAtBonfire(), undefined, undefined, st.bonfire.x * TILE, (st.bonfire.y - 0.8) * TILE, CF.State.getCount('sweetpotato') > 0 ? '烤金黃地瓜（耗2體力）' : '10月落葉焚火暖手');
+        if (bfDist < 40) add(bfDist, 12, '焚火烤地瓜', 'sweetpotato', () => this.roastAtBonfire(), undefined, undefined, st.bonfire.x * TILE, (st.bonfire.y - 0.8) * TILE, CF.State.getCount('sweetpotato') > 0 ? '烤金黃地瓜（耗2體力）' : '10月落葉焚火暖手');
       }
 
       // August Summer Festival Goldfish Scooping Yatai Stall!
       if (month.num === 8 && st.festivalStall) {
         const stDist = Math.hypot(st.festivalStall.x * TILE - p.x, st.festivalStall.y * TILE - p.y);
-        if (stDist < 62) add(stDist, 13, '撈金魚屋台', 'koi', () => CF.UI.openGoldfishGame(), undefined, undefined, st.festivalStall.x * TILE, (st.festivalStall.y - 1.8) * TILE, '15文・4體力（金魚すくい）');
+        if (stDist < 46) add(stDist, 13, '撈金魚屋台', 'koi', () => CF.UI.openGoldfishGame(), undefined, undefined, st.festivalStall.x * TILE, (st.festivalStall.y - 1.8) * TILE, '15文・4體力（金魚すくい）');
       }
 
-      // Well
-      const wellDist = Math.hypot(st.well.x * TILE - p.x, st.well.y * TILE - p.y);
-      if (wellDist < 56) {
-        add(wellDist, 12, s.restorations.repair_well ? '打水' : '修古井', s.restorations.repair_well ? 'watering_can' : 'hammer', () => this.interactWell(), undefined, undefined, st.well.x * TILE, (st.well.y - 1.6) * TILE, s.restorations.repair_well ? `補滿水壺（${s.water}/${s.maxWater}）` : '需 2 杉木修繕古井');
+      // Well (aligned to stone curb center 21.5, 17.5!)
+      const wellDist = Math.hypot(st.well.x * TILE - p.x, (st.well.y - 0.5) * TILE - p.y);
+      if (wellDist < 46) {
+        add(wellDist, 12, s.restorations.repair_well ? '打水' : '修古井', s.restorations.repair_well ? 'watering_can' : 'hammer', () => this.interactWell(), undefined, undefined, st.well.x * TILE, (st.well.y - 1.7) * TILE, s.restorations.repair_well ? `補滿水壺（${s.water}/${s.maxWater}）` : '需 2 杉木修繕古井');
       }
 
-      // Koi Pond
-      if (Math.abs(p.x - st.pond.x * TILE) < 95 && Math.abs(p.y - st.pond.y * TILE) < 76) {
+      // Koi Pond (tight perimeter around POND_RECT instead of giant 190x152 box!)
+      const pr = CF.POND_RECT;
+      const nearPond = p.x >= (pr.x1 - 0.65) * TILE && p.x <= (pr.x2 + 1.65) * TILE && p.y >= (pr.y1 - 0.65) * TILE && p.y <= (pr.y2 + 1.65) * TILE;
+      if (nearPond) {
         if (!s.restorations.restore_pond) add(24, 10, '修池塘', 'hammer', () => this.interactPond(), undefined, undefined, st.pond.x * TILE, (st.pond.y - 1.4) * TILE, '需 3 杉木＋2 溪石');
         else if (CF.State.getCount('koi_red') > 0 || CF.State.getCount('koi_gold') > 0) add(18, 12, '放流錦鯉', 'koi', () => this.releaseKoi(), undefined, undefined, st.pond.x * TILE, (st.pond.y - 1.4) * TILE, `放養錦鯉入池（現有${s.pondKoi.length}尾）`);
         else if (CF.State.getCount('koi_food') > 0) add(20, 11, '餵錦鯉', 'koi_food', () => this.feedKoi(), undefined, undefined, st.pond.x * TILE, (st.pond.y - 1.4) * TILE, '餵食錦鯉助其成長');
@@ -879,31 +901,31 @@ window.ChillFarmer = window.ChillFarmer || {};
       // Broken Village Bridge
       if (!s.restorations.repair_bridge) {
         const brDist = Math.hypot(st.bridgeRepair.x * TILE - p.x, st.bridgeRepair.y * TILE - p.y);
-        if (brDist < 56) add(brDist, 13, '修村橋', 'hammer', () => this.repairBridge(), undefined, undefined, st.bridgeRepair.x * TILE, (st.bridgeRepair.y - 0.6) * TILE, '需 3 杉木修通青葉村');
+        if (brDist < 44) add(brDist, 13, '修村橋', 'hammer', () => this.repairBridge(), undefined, undefined, st.bridgeRepair.x * TILE, (st.bridgeRepair.y - 0.6) * TILE, '需 3 杉木修通青葉村');
       }
 
       // Shrine & Temple Bell Tower
-      const shrineDist = Math.hypot(st.shrine.x * TILE - p.x, (st.shrine.y + 0.8) * TILE - p.y);
-      if (shrineDist < 62) add(shrineDist, 12, s.omikujiDoneThisMonth ? '參拜' : '抽御神籤', 'shrine', () => this.interactShrine(), undefined, undefined, st.shrine.x * TILE, (st.shrine.y - 2.2) * TILE, s.omikujiDoneThisMonth ? '山丘稻荷神社參拜' : '5文抽取本月御神籤');
+      const shrineDist = Math.hypot(st.shrine.x * TILE - p.x, (st.shrine.y + 0.5) * TILE - p.y);
+      if (shrineDist < 48) add(shrineDist, 12, s.omikujiDoneThisMonth ? '參拜' : '抽御神籤', 'shrine', () => this.interactShrine(), undefined, undefined, st.shrine.x * TILE, (st.shrine.y - 2.2) * TILE, s.omikujiDoneThisMonth ? '山丘稻荷神社參拜' : '5文抽取本月御神籤');
 
-      const bellDist = Math.hypot(st.bellTower.x * TILE - p.x, (st.bellTower.y + 0.9) * TILE - p.y);
-      if (bellDist < 58) add(bellDist, 12, '敲梵鐘', 'bell', () => this.ringTempleBell(), undefined, undefined, st.bellTower.x * TILE, (st.bellTower.y - 2.0) * TILE, month.num === 12 ? `除夕梵鐘（${s.joyaStrikes || 0}/3響）` : '山丘古剎梵鐘');
+      const bellDist = Math.hypot(st.bellTower.x * TILE - p.x, (st.bellTower.y + 0.6) * TILE - p.y);
+      if (bellDist < 46) add(bellDist, 12, '敲梵鐘', 'bell', () => this.ringTempleBell(), undefined, undefined, st.bellTower.x * TILE, (st.bellTower.y - 2.0) * TILE, month.num === 12 ? `除夕梵鐘（${s.joyaStrikes || 0}/3響）` : '山丘古剎梵鐘');
 
       // Benches & Fishing Pier
-      const benchDist = Math.hypot(st.bench.x * TILE - p.x, st.bench.y * TILE - p.y);
-      if (benchDist < 44) add(benchDist, 9, '賞櫻賞月', 'sit', () => this.sitScenic('bench'), undefined, undefined, (st.bench.x + 0.5) * TILE, (st.bench.y - 0.5) * TILE, '河畔櫻樹長椅');
+      const benchDist = Math.hypot((st.bench.x + 0.5) * TILE - p.x, (st.bench.y + 0.5) * TILE - p.y);
+      if (benchDist < 38) add(benchDist, 9, '賞櫻賞月', 'sit', () => this.sitScenic('bench'), undefined, undefined, (st.bench.x + 0.5) * TILE, (st.bench.y - 0.5) * TILE, '河畔櫻樹長椅');
 
-      const festDist = Math.hypot(st.festivalBench.x * TILE - p.x, st.festivalBench.y * TILE - p.y);
-      if (festDist < 50) add(festDist, 11, month.num === 8 ? '放煙火' : '眺望', month.num === 8 ? 'firework' : 'sit', () => this.sitScenic('festival'), undefined, undefined, (st.festivalBench.x + 0.5) * TILE, (st.festivalBench.y - 0.5) * TILE, month.num === 8 ? '八月夏祭夜空煙火' : '南岸展望台長椅');
+      const festDist = Math.hypot((st.festivalBench.x + 0.5) * TILE - p.x, (st.festivalBench.y + 0.5) * TILE - p.y);
+      if (festDist < 40) add(festDist, 11, month.num === 8 ? '放煙火' : '眺望', month.num === 8 ? 'firework' : 'sit', () => this.sitScenic('festival'), undefined, undefined, (st.festivalBench.x + 0.5) * TILE, (st.festivalBench.y - 0.5) * TILE, month.num === 8 ? '八月夏祭夜空煙火' : '南岸展望台長椅');
 
       const pierDist = Math.hypot(st.pier.x * TILE - p.x, st.pier.y * TILE - p.y);
-      if (pierDist < 48) add(pierDist, 12, '釣魚', 'fishing_rod', () => this.startFishing(), undefined, undefined, st.pier.x * TILE, st.pier.y * TILE - 12, s.upgrades.bamboo_rod ? '名匠和竿垂釣（耗5體）' : '清溪垂釣（耗5體力）');
+      if (pierDist < 40) add(pierDist, 12, '釣魚', 'fishing_rod', () => this.startFishing(), undefined, undefined, st.pier.x * TILE, st.pier.y * TILE - 14, s.upgrades.bamboo_rod ? '名匠和竿垂釣（耗5體）' : '清溪垂釣（耗5體力）');
 
       // Readable Village Signposts
       if (CF.World.signposts) {
         CF.World.signposts.forEach((sg) => {
           const sgDist = Math.hypot((sg.x + 0.5) * TILE - p.x, (sg.y + 0.6) * TILE - p.y);
-          if (sgDist < 44) add(sgDist, 6, '讀路牌', 'book', () => CF.UI.openSignpost(sg), undefined, undefined, (sg.x + 0.5) * TILE, (sg.y - 0.6) * TILE, sg.title);
+          if (sgDist < 36) add(sgDist, 6, '讀路牌', 'book', () => CF.UI.openSignpost(sg), undefined, undefined, (sg.x + 0.5) * TILE, (sg.y - 0.6) * TILE, sg.title);
         });
       }
 
@@ -915,7 +937,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       const plot = s.plots[`${ftx},${fty}`] || s.plots[`${Math.floor(p.x / TILE)},${Math.floor(p.y / TILE)}`];
       if (plot && !s.weeds.some((w) => !w.cleared && w.x === plot.x && w.y === plot.y)) {
         const info = this.getFarmActionInfo(plot);
-        if (info) add(18, 8, info.label, info.tool, () => this.interactFarmPlot(plot), plot.x, plot.y, undefined, undefined, info.hint || '庭院農田作業');
+        if (info) add(18, 8, info.label, info.tool, () => this.interactFarmPlot(plot), plot.x, plot.y, (plot.x + 0.5) * TILE, (plot.y - 0.1) * TILE, info.hint || '庭院農田作業');
       }
 
       // Quick eat dish if selected
@@ -1918,12 +1940,13 @@ window.ChillFarmer = window.ChillFarmer || {};
         ctx.globalAlpha = 1;
       });
 
-      // Subtle Washi Nameplates ONLY above key NPCs & unfixed bridge (ZERO emojis!)
+      // Subtle Washi Nameplates + Village Head Reward Beacon + Unified Interactable Indicator!
       if (this.started && !CF.UI.dialogueOpen) {
         const st = CF.World.stations;
         const npcs = CF.World.getNpcPositions(s);
+        const unclaimedCnt = CF.State.getUnclaimedVillageQuests().length;
         const labels = [
-          { text: '村長', x: npcs.villageHead.x, y: npcs.villageHead.y - 44 },
+          { text: unclaimedCnt > 0 ? `村長（可領獎!）` : '村長', x: npcs.villageHead.x, y: npcs.villageHead.y - 44, reward: unclaimedCnt > 0 },
           { text: '駄菓子屋婆婆', x: npcs.oldLady.x, y: npcs.oldLady.y - 44 },
           { text: '行商大叔', x: npcs.peddler.x, y: npcs.peddler.y - 44 },
           { text: '巫女・楓', x: npcs.miko.x, y: npcs.miko.y - 44 },
@@ -1938,14 +1961,52 @@ window.ChillFarmer = window.ChillFarmer || {};
         labels.forEach((lb) => {
           const lx = (lb.x - this.camX) * this.zoom;
           const ly = (lb.y - this.camY) * this.zoom;
-          if (lx > 40 && lx < this.viewW - 40 && ly > 66 && ly < this.viewH - 76) {
+          if (lx > 40 && lx < this.viewW - 40 && ly > 66 && ly < this.viewH - 110) {
             const w = ctx.measureText(lb.text).width + 14;
-            ctx.fillStyle = 'rgba(42, 28, 18, 0.82)';
-            ctx.fillRect(lx - w / 2, ly - 13, w, 19);
-            ctx.fillStyle = '#fbf4e3';
+            ctx.fillStyle = lb.reward ? 'rgba(184, 61, 46, 0.94)' : 'rgba(42, 28, 18, 0.82)';
+            ctx.beginPath(); ctx.roundRect(lx - w / 2, ly - 13, w, 20, 5); ctx.fill();
+            if (lb.reward) {
+              ctx.strokeStyle = '#ffe57f';
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+            }
+            ctx.fillStyle = lb.reward ? '#fff8d6' : '#fbf4e3';
             ctx.fillText(lb.text, lx, ly + 1);
           }
         });
+
+        // Unified 16-bit Washi Interaction Indicator above EVERY active interactable target!
+        const tgt = s.activeTarget;
+        if (tgt && tgt.priority > 1 && !s.activeChore && !CF.UI.modalOpen && tgt.wx !== undefined) {
+          const bob = Math.sin(this.timeSec * 6) * 3;
+          const sx = Math.round((tgt.wx - this.camX) * this.zoom);
+          const sy = Math.round((tgt.wy - this.camY) * this.zoom - 12 + bob);
+          if (sx > 30 && sx < this.viewW - 30 && sy > 58 && sy < this.viewH - 110) {
+            const tag = tgt.shortLabel || '互動';
+            ctx.font = 'bold 13px "Noto Sans TC", sans-serif';
+            const pw = Math.max(46, Math.ceil(ctx.measureText(tag).width) + 18);
+            const ph = 22;
+            const rx = sx - pw / 2;
+            const ry = sy - ph;
+            // Warm cedar outline + cream Washi pill
+            ctx.fillStyle = '#3b281c';
+            ctx.beginPath(); ctx.roundRect(rx - 2, ry - 2, pw + 4, ph + 4, 7); ctx.fill();
+            ctx.fillStyle = '#fff8e2';
+            ctx.beginPath(); ctx.roundRect(rx, ry, pw, ph, 5); ctx.fill();
+            ctx.strokeStyle = '#d99e32';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+            // Golden downward pointer chevron
+            ctx.fillStyle = '#3b281c';
+            ctx.beginPath(); ctx.moveTo(sx, sy + 9); ctx.lineTo(sx - 7, sy + 1); ctx.lineTo(sx + 7, sy + 1); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#f5c542';
+            ctx.beginPath(); ctx.moveTo(sx, sy + 7); ctx.lineTo(sx - 5, sy + 1); ctx.lineTo(sx + 5, sy + 1); ctx.closePath(); ctx.fill();
+            // Crisp dark-ink label
+            ctx.fillStyle = '#362215';
+            ctx.textAlign = 'center';
+            ctx.fillText(tag, sx, ry + 15.5);
+          }
+        }
       }
 
       // Floating texts

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>山居歲月 — 日本田園生活</title>
-  <link rel="stylesheet" href="style.css?v=19" />
+  <link rel="stylesheet" href="style.css?v=20" />
 </head>
 <body>
   <div id="game-shell">
@@ -77,23 +77,12 @@
             <span id="hud-coins">150</span>
           </div>
         </div>
-
-        <button id="btn-menu-toggle" class="round-btn" title="開啟功能選單" aria-label="功能選單"></button>
       </div>
     </header>
 
-    <!-- Collapsible Japanese Paper Side Menu Drawer -->
-    <nav id="hud-drawer" class="hud-drawer hidden">
-      <button id="btn-journal" class="drawer-btn" data-icon="calendar"><span>年中行事</span></button>
-      <button id="btn-bag" class="drawer-btn" data-icon="bag"><span>行囊背包</span></button>
-      <button id="btn-map" class="drawer-btn" data-icon="map"><span>山村地圖</span></button>
-      <button id="btn-sound" class="drawer-btn" data-icon="sound_on"><span>音效開關</span></button>
-      <button id="btn-help" class="drawer-btn" data-icon="book"><span>遊玩指南</span></button>
-    </nav>
-
-    <!-- Compact Objective Ribbon (tap to open Restoration Checklist) -->
+    <!-- Compact Objective Ribbon with Live Direction Arrow & Reward Alert -->
     <div id="quest-ribbon" class="hud hidden">
-      <span class="quest-dot"></span>
+      <span id="quest-dir" class="quest-dir">→</span>
       <span id="quest-text">與村長交談，展開古民家整修</span>
     </div>
 
@@ -109,6 +98,15 @@
     <footer id="hud-bottom" class="hud hidden">
       <div id="quickbar" class="quickbar"></div>
     </footer>
+
+    <!-- Permanent Bottom Navigation Dock (Calendar/Quests, Bag, Map, Audio, Settings) -->
+    <nav id="bottom-nav" class="bottom-nav hud hidden" aria-label="主功能列">
+      <button id="btn-journal" class="bnav-btn" data-icon="calendar"><span>行事</span></button>
+      <button id="btn-bag" class="bnav-btn" data-icon="bag"><span>背包</span></button>
+      <button id="btn-map" class="bnav-btn" data-icon="map"><span>地圖</span></button>
+      <button id="btn-sound" class="bnav-btn" data-icon="sound_on"><span>音效</span></button>
+      <button id="btn-help" class="bnav-btn" data-icon="book"><span>設定</span></button>
+    </nav>
 
     <!-- JRLA Signature Circular Context Action Button (Bottom-Right!) -->
     <div id="fab-target-hint" class="fab-target-hint hidden"></div>
@@ -172,11 +170,11 @@
   <script src="js/icons.js?v=19"></script>
   <script src="js/data.js?v=17"></script>
   <script src="js/audio.js?v=16"></script>
-  <script src="js/world.js?v=17"></script>
-  <script src="js/terrain.js?v=14"></script>
-  <script src="js/sprites.js?v=19"></script>
-  <script src="js/state.js?v=17"></script>
-  <script src="js/ui.js?v=18"></script>
-  <script src="js/game.js?v=18"></script>
+  <script src="js/world.js?v=20"></script>
+  <script src="js/terrain.js?v=20"></script>
+  <script src="js/sprites.js?v=20"></script>
+  <script src="js/state.js?v=20"></script>
+  <script src="js/ui.js?v=20"></script>
+  <script src="js/game.js?v=20"></script>
 </body>
 </html>
