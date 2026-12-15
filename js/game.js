@@ -2,7 +2,6 @@ window.ChillFarmer = window.ChillFarmer || {};
 
 (function (CF) {
   const TILE = CF.TILE;
-  const ZOOM = 3;
 
   const Game = {
     canvas: null,
@@ -11,11 +10,12 @@ window.ChillFarmer = window.ChillFarmer || {};
     started: false,
     lastTime: 0,
     timeSec: 0,
+    zoom: 1.45,
     stepSoundCooldown: 0,
     camX: 0,
     camY: 0,
     keys: {},
-    touchDirs: { up: false, down: false, left: false, right: false },
+    joy: { active: false, pointerId: null, ox: 0, oy: 0, dx: 0, dy: 0 },
     moveTarget: null,
     particles: [],
     fireworks: [],
@@ -34,12 +34,8 @@ window.ChillFarmer = window.ChillFarmer || {};
       this.bindInput();
       CF.UI.init();
 
-      if (CF.State.hasSave()) {
-        CF.State.load();
-      } else {
-        CF.State.data = CF.State.newGame();
-        CF.State.clearSave();
-      }
+      if (CF.State.hasSave()) CF.State.load();
+      else { CF.State.data = CF.State.newGame(); CF.State.clearSave(); }
       this.seedAmbientParticles();
       this.snapCamera();
 
@@ -58,7 +54,8 @@ window.ChillFarmer = window.ChillFarmer || {};
       this.seedAmbientParticles();
       this.snapCamera();
       CF.UI.showGameHUD();
-      CF.UI.toast('🌸 四月卯月，歡迎入住古民家！先除草、打掃、修好村橋吧。');
+      // Authentic JRLA opening: Village Head greets you right outside your overgrown kominka!
+      setTimeout(() => this.talkVillageHead(), 350);
     },
 
     continueGame() {
@@ -71,16 +68,18 @@ window.ChillFarmer = window.ChillFarmer || {};
       this.seedAmbientParticles();
       this.snapCamera();
       CF.UI.showGameHUD();
-      CF.UI.toast('🌿 歡迎回到山居歲月！');
+      CF.UI.toast('歡迎回到青葉村古民家');
     },
 
     resize() {
-      const dpr = Math.max(1, Math.round(window.devicePixelRatio || 1));
+      const dpr = Math.max(1, Math.min(2, Math.round(window.devicePixelRatio || 1)));
       this.viewW = window.innerWidth;
       this.viewH = window.innerHeight;
       this.dpr = dpr;
       this.canvas.width = Math.floor(this.viewW * dpr);
       this.canvas.height = Math.floor(this.viewH * dpr);
+      // Responsive cinematic zoom: mobile portrait sees full Kominka + yard cleanly!
+      this.zoom = this.viewW < 600 ? 1.05 : this.viewW < 960 ? 1.25 : 1.45;
     },
 
     bindInput() {
@@ -90,16 +89,17 @@ window.ChillFarmer = window.ChillFarmer || {};
 
         if (e.code === 'Escape') {
           if (CF.UI.modalOpen) CF.UI.closeModal();
+          else if (CF.UI.dialogueOpen) CF.UI.closeDialogue();
           else if (CF.State.data.fishing && CF.State.data.fishing.active) this.cancelFishing();
           return;
         }
-        if (CF.UI.modalOpen) return;
+        if (CF.UI.modalOpen || CF.UI.dialogueOpen) return;
 
         if (e.code === 'KeyJ') { CF.UI.openJournal('calendar'); return; }
         if (e.code === 'KeyB') { CF.UI.openBag(); return; }
         if (e.code === 'KeyM') { CF.UI.openMap(); return; }
 
-        if (e.key >= '1' && e.key <= '7') {
+        if (e.key >= '1' && e.key <= '6') {
           const idx = parseInt(e.key, 10) - 1;
           const slots = CF.UI.getQuickbarItems();
           if (idx < slots.length) {
@@ -126,28 +126,82 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
 
+      // Dynamic Virtual Thumbstick (drag on left side) + Tap-to-Walk on Canvas!
+      const joyBase = document.getElementById('joystick-base');
+      const joyKnob = document.getElementById('joystick-knob');
+
       this.canvas.addEventListener('pointerdown', (e) => {
-        if (!this.started || CF.UI.modalOpen) return;
+        if (!this.started || CF.UI.modalOpen || CF.UI.dialogueOpen) return;
         CF.Audio.unlock();
+        CF.UI.closeDrawer();
         if (CF.State.data.fishing && CF.State.data.fishing.active) { this.reelFishing(); return; }
-        const rect = this.canvas.getBoundingClientRect();
-        const wx = this.camX + (e.clientX - rect.left) / ZOOM;
-        const wy = this.camY + (e.clientY - rect.top) / ZOOM;
-        const p = CF.State.data.player;
-        p.sitting = false;
-        if (Math.hypot(wx - p.x, wy - p.y) < 26) {
-          this.triggerPrimaryAction();
-        } else {
-          this.moveTarget = { x: wx, y: wy, autoInteract: true };
-          this.spawnBurst(wx, wy, '#fff5cc', 5);
+
+        const isTouch = e.pointerType === 'touch';
+        if (isTouch && e.clientX < this.viewW * 0.55) {
+          this.joy = { active: true, pointerId: e.pointerId, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0, dragged: false };
+          joyBase.style.left = `${e.clientX}px`;
+          joyBase.style.top = `${e.clientY}px`;
+          joyKnob.style.transform = 'translate(-50%, -50%)';
+          joyBase.classList.remove('hidden');
+          this.canvas.setPointerCapture(e.pointerId);
+          return;
         }
+
+        this.handleCanvasTap(e.clientX, e.clientY);
       });
+
+      this.canvas.addEventListener('pointermove', (e) => {
+        if (!this.joy.active || e.pointerId !== this.joy.pointerId) return;
+        const maxR = 42;
+        const rx = e.clientX - this.joy.ox;
+        const ry = e.clientY - this.joy.oy;
+        const dist = Math.hypot(rx, ry);
+        if (dist > 8) {
+          this.joy.dragged = true;
+          this.moveTarget = null;
+          CF.State.data.player.sitting = false;
+        }
+        const clamped = Math.min(maxR, dist);
+        const ang = Math.atan2(ry, rx);
+        const kx = Math.cos(ang) * clamped;
+        const ky = Math.sin(ang) * clamped;
+        this.joy.dx = dist > 6 ? kx / maxR : 0;
+        this.joy.dy = dist > 6 ? ky / maxR : 0;
+        joyKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+      });
+
+      const endJoy = (e) => {
+        if (!this.joy.active || e.pointerId !== this.joy.pointerId) return;
+        const wasTap = !this.joy.dragged;
+        const tx = this.joy.ox, ty = this.joy.oy;
+        this.joy.active = false;
+        this.joy.dx = 0;
+        this.joy.dy = 0;
+        joyBase.classList.add('hidden');
+        if (wasTap) this.handleCanvasTap(tx, ty);
+      };
+      this.canvas.addEventListener('pointerup', endJoy);
+      this.canvas.addEventListener('pointercancel', endJoy);
+    },
+
+    handleCanvasTap(clientX, clientY) {
+      const rect = this.canvas.getBoundingClientRect();
+      const wx = this.camX + (clientX - rect.left) / this.zoom;
+      const wy = this.camY + (clientY - rect.top) / this.zoom;
+      const p = CF.State.data.player;
+      p.sitting = false;
+      if (Math.hypot(wx - p.x, wy - p.y) < 42) {
+        this.triggerPrimaryAction();
+      } else {
+        this.moveTarget = { x: wx, y: wy, autoInteract: true };
+        this.spawnBurst(wx, wy, '#fff5cc', 5);
+      }
     },
 
     snapCamera() {
       const p = CF.State.data.player;
-      const vw = this.viewW / ZOOM;
-      const vh = this.viewH / ZOOM;
+      const vw = this.viewW / this.zoom;
+      const vh = this.viewH / this.zoom;
       this.camX = Math.max(0, Math.min(Math.max(0, CF.MAP_W * TILE - vw), p.x - vw / 2));
       this.camY = Math.max(0, Math.min(Math.max(0, CF.MAP_H * TILE - vh), p.y - vh / 2));
     },
@@ -167,7 +221,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       if (!s) return;
 
       if (this.fadeDir !== 0) {
-        this.fadeAlpha += this.fadeDir * dt * 2.2;
+        this.fadeAlpha += this.fadeDir * dt * 2.1;
         if (this.fadeDir > 0 && this.fadeAlpha >= 1) {
           this.fadeAlpha = 1;
           this.fadeDir = -1;
@@ -186,24 +240,26 @@ window.ChillFarmer = window.ChillFarmer || {};
       this.updateFireworks(dt);
       this.updateFloatingTexts(dt);
 
-      if (!this.started || CF.UI.modalOpen) return;
+      if (!this.started || CF.UI.modalOpen || CF.UI.dialogueOpen) return;
 
-      // Gentle unhurried time flow
+      // Unhurried countryside clock
       s.timeMinutes = Math.min(1410, s.timeMinutes + dt * 0.65);
 
-      // August Summer Fireworks automatically sparkle in the evening sky!
       const month = CF.MONTHS[s.monthIndex];
-      if (month.num === 8 && s.timeMinutes >= 1060 && Math.random() < dt * 0.85) {
-        this.launchFirework();
-      }
-
-      // Sitting on Engawa slowly restores stamina
-      if (s.player.sitting && Math.random() < dt * 0.8 && s.stamina < s.maxStamina) {
-        CF.State.recoverStamina(1);
-      }
+      if (month.num === 8 && s.timeMinutes >= 1060 && Math.random() < dt * 0.85) this.launchFirework();
+      if (s.player.sitting && Math.random() < dt * 0.85 && s.stamina < s.maxStamina) CF.State.recoverStamina(1);
 
       if (s.fishing && s.fishing.active) {
         this.updateFishing(dt);
+        CF.UI.refreshHUD();
+        return;
+      }
+
+      // Active tactile chore animation & progress ring!
+      if (s.activeChore) {
+        this.updateChore(dt);
+        this.updateCamera(dt);
+        CF.UI.updateActionFAB(s.activeTarget, s.activeChore);
         CF.UI.refreshHUD();
         return;
       }
@@ -212,25 +268,74 @@ window.ChillFarmer = window.ChillFarmer || {};
       this.updateDog(dt);
       this.updateCamera(dt);
       this.updateContextTarget();
+      CF.UI.updateActionFAB(s.activeTarget, null);
       CF.UI.refreshHUD();
+    },
+
+    // Tactile JRLA chore execution: plays rhythmic tool swing, SFX, flying debris, fills radial progress ring!
+    startChore(opts) {
+      const s = CF.State.data;
+      if (s.activeChore) return;
+      s.player.moving = false;
+      s.player.sitting = false;
+      this.moveTarget = null;
+      s.activeChore = {
+        tool: opts.tool || 'hand',
+        shortLabel: opts.shortLabel || '作業中',
+        sfx: opts.sfx || 'sickle',
+        particleColor: opts.particleColor || '#d4b483',
+        tx: opts.tx !== undefined ? opts.tx : s.player.x,
+        ty: opts.ty !== undefined ? opts.ty : s.player.y,
+        duration: opts.duration || 0.72,
+        elapsed: 0,
+        progress: 0,
+        tickTimer: 0,
+        onComplete: opts.onComplete
+      };
+      CF.Audio.play(s.activeChore.sfx);
+      this.spawnBurst(s.activeChore.tx, s.activeChore.ty, s.activeChore.particleColor, 6);
+    },
+
+    updateChore(dt) {
+      const s = CF.State.data;
+      const ch = s.activeChore;
+      ch.elapsed += dt;
+      ch.progress = Math.min(1, ch.elapsed / ch.duration);
+      ch.tickTimer += dt;
+      if (ch.tickTimer >= 0.34 && ch.progress < 0.92) {
+        ch.tickTimer = 0;
+        CF.Audio.play(ch.sfx);
+        this.spawnBurst(ch.tx, ch.ty, ch.particleColor, 5);
+      }
+      if (ch.elapsed >= ch.duration) {
+        const done = ch.onComplete;
+        s.activeChore = null;
+        if (done) done();
+        CF.UI.refreshHUD();
+        CF.UI.renderQuickbar();
+      }
     },
 
     updatePlayer(dt) {
       const s = CF.State.data;
       const p = s.player;
-      if (p.actionTimer > 0) p.actionTimer = Math.max(0, p.actionTimer - dt);
-
       let vx = 0, vy = 0;
-      if (this.keys.KeyW || this.keys.ArrowUp || this.touchDirs.up) vy -= 1;
-      if (this.keys.KeyS || this.keys.ArrowDown || this.touchDirs.down) vy += 1;
-      if (this.keys.KeyA || this.keys.ArrowLeft || this.touchDirs.left) vx -= 1;
-      if (this.keys.KeyD || this.keys.ArrowRight || this.touchDirs.right) vx += 1;
+
+      if (this.keys.KeyW || this.keys.ArrowUp) vy -= 1;
+      if (this.keys.KeyS || this.keys.ArrowDown) vy += 1;
+      if (this.keys.KeyA || this.keys.ArrowLeft) vx -= 1;
+      if (this.keys.KeyD || this.keys.ArrowRight) vx += 1;
+
+      if (vx === 0 && vy === 0 && this.joy.active) {
+        vx = this.joy.dx;
+        vy = this.joy.dy;
+      }
 
       if (vx === 0 && vy === 0 && this.moveTarget) {
         const dx = this.moveTarget.x - p.x;
         const dy = this.moveTarget.y - p.y;
         const d = Math.hypot(dx, dy);
-        if (d < 8) {
+        if (d < 14) {
           const shouldAct = this.moveTarget.autoInteract;
           this.moveTarget = null;
           if (shouldAct) {
@@ -244,14 +349,14 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
 
       const len = Math.hypot(vx, vy);
-      if (len > 0.01) {
-        vx /= len; vy /= len;
+      if (len > 0.04) {
+        if (len > 1) { vx /= len; vy /= len; }
         p.moving = true;
         p.sitting = false;
         if (Math.abs(vx) > Math.abs(vy)) p.dir = vx > 0 ? 'right' : 'left';
         else p.dir = vy > 0 ? 'down' : 'up';
 
-        const speed = 78;
+        const speed = 132; // crisp 32px-tile walking speed
         const nx = p.x + vx * speed * dt;
         const ny = p.y + vy * speed * dt;
 
@@ -263,7 +368,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         this.stepSoundCooldown -= dt;
         if (moved && this.stepSoundCooldown <= 0) {
           CF.Audio.play('step');
-          this.stepSoundCooldown = 0.27;
+          this.stepSoundCooldown = 0.28;
         }
       } else {
         p.moving = false;
@@ -271,12 +376,10 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     collidesPlayer(px, py) {
-      const r = 4.5;
-      const pts = [[px - r, py + 1], [px + r, py + 1], [px - r, py + 6], [px + r, py + 6]];
+      const r = 8;
+      const pts = [[px - r, py], [px + r, py], [px - r, py + 7], [px + r, py + 7]];
       for (let i = 0; i < pts.length; i++) {
-        const tx = Math.floor(pts[i][0] / TILE);
-        const ty = Math.floor(pts[i][1] / TILE);
-        if (CF.World.isSolidTile(tx, ty, CF.State.data)) return true;
+        if (CF.World.isSolidTile(Math.floor(pts[i][0] / TILE), Math.floor(pts[i][1] / TILE), CF.State.data)) return true;
       }
       return false;
     },
@@ -286,24 +389,22 @@ window.ChillFarmer = window.ChillFarmer || {};
       const d = s.dog;
       if (!d.adopted) return;
       const p = s.player;
-      const dx = p.x - 16 - d.x;
-      const dy = p.y + 4 - d.y;
+      const dx = p.x - 30 - d.x;
+      const dy = p.y + 6 - d.y;
       const dist = Math.hypot(dx, dy);
-      if (dist > 28) {
-        const spd = dist > 80 ? 72 : 48;
+      if (dist > 46) {
+        const spd = dist > 130 ? 125 : 88;
         const nx = d.x + (dx / dist) * spd * dt;
         const ny = d.y + (dy / dist) * spd * dt;
-        if (!CF.World.isSolidTile(Math.floor(nx / TILE), Math.floor(ny / TILE), s)) {
-          d.x = nx; d.y = ny;
-        }
+        if (!CF.World.isSolidTile(Math.floor(nx / TILE), Math.floor(ny / TILE), s)) { d.x = nx; d.y = ny; }
         d.facing = dx >= 0 ? 1 : -1;
       }
     },
 
     updateCamera(dt) {
       const p = CF.State.data.player;
-      const vw = this.viewW / ZOOM;
-      const vh = this.viewH / ZOOM;
+      const vw = this.viewW / this.zoom;
+      const vh = this.viewH / this.zoom;
       const tx = Math.max(0, Math.min(Math.max(0, CF.MAP_W * TILE - vw), p.x - vw / 2));
       const ty = Math.max(0, Math.min(Math.max(0, CF.MAP_H * TILE - vh), p.y - vh / 2));
       const lerp = 1 - Math.exp(-8 * dt);
@@ -317,29 +418,41 @@ window.ChillFarmer = window.ChillFarmer || {};
       const st = CF.World.stations;
       const month = CF.MONTHS[s.monthIndex];
       const candidates = [];
-      const add = (dist, priority, label, action, tileX, tileY) => candidates.push({ dist, priority, label, action, tileX, tileY });
+      const add = (dist, priority, shortLabel, tool, action, tileX, tileY) =>
+        candidates.push({ dist, priority, shortLabel, tool, action, tileX, tileY });
 
-      // Dust inside Kominka
+      // NPCs (Village Head, Old Lady, Traveling Peddler)
+      const vhPos = s.storyStep < 2 ? { x: 20 * TILE + 16, y: 15.6 * TILE } : { x: st.villageHead.x * TILE, y: st.villageHead.y * TILE };
+      const vhDist = Math.hypot(vhPos.x - p.x, vhPos.y - p.y);
+      if (vhDist < 54) add(vhDist, 14, '村長', 'talk', () => this.talkVillageHead());
+
+      const olDist = Math.hypot(st.dagashiya.x * TILE - p.x, st.dagashiya.y * TILE - p.y);
+      if (olDist < 56) add(olDist, 13, '雜貨舖', 'shop', () => this.talkOldLady());
+
+      const pedDist = Math.hypot(st.peddler.x * TILE - p.x, st.peddler.y * TILE - p.y);
+      if (pedDist < 54) add(pedDist, 13, '行商', 'coin', () => this.talkPeddler());
+
+      // Interior Dust
       s.dust.forEach((d) => {
         if (d.cleaned) return;
-        const dist = Math.hypot((d.x + 0.5) * TILE - p.x, (d.y + 0.5) * TILE - p.y);
-        if (dist < 24) add(dist, 10, '🧹 清掃榻榻米灰塵', () => this.cleanDust(d), d.x, d.y);
+        const dist = Math.hypot((d.x + 0.4) * TILE - p.x, (d.y + 0.4) * TILE - p.y);
+        if (dist < 46) add(dist, 11, '打掃', 'broom', () => this.cleanDust(d));
       });
 
-      // Weeds
+      // Overgrown Tall Grass
       s.weeds.forEach((w) => {
         if (w.cleared) return;
         const dist = Math.hypot((w.x + 0.5) * TILE - p.x, (w.y + 0.5) * TILE - p.y);
-        if (dist < 24) add(dist, 9, '🌿 拔除雜草', () => this.clearWeed(w), w.x, w.y);
+        if (dist < 44) add(dist, 10, '割草', 'sickle', () => this.clearWeed(w), w.x, w.y);
       });
 
-      // Resource Nodes (Wood / Stone / Bamboo)
+      // Cedar Logs / Stones / Bamboo
       s.logs.forEach((l) => {
         if (l.chopped) return;
         const dist = Math.hypot((l.x + 0.5) * TILE - p.x, (l.y + 0.5) * TILE - p.y);
-        if (dist < 26) {
-          const lbl = l.kind === 'stone' ? '⛏️ 敲採溪谷石塊' : l.kind === 'bamboo' ? '🎋 砍伐青竹' : '🪓 劈取杉木柴火';
-          add(dist, 9, lbl, () => this.harvestNode(l), l.x, l.y);
+        if (dist < 46) {
+          const lbl = l.kind === 'stone' ? '採石' : l.kind === 'bamboo' ? '砍竹' : '劈柴';
+          add(dist, 10, lbl, l.kind === 'stone' ? 'hammer' : 'axe', () => this.harvestNode(l), l.x, l.y);
         }
       });
 
@@ -347,191 +460,131 @@ window.ChillFarmer = window.ChillFarmer || {};
       s.forage.forEach((f) => {
         if (f.picked) return;
         const dist = Math.hypot((f.x + 0.5) * TILE - p.x, (f.y + 0.5) * TILE - p.y);
-        if (dist < 24) {
-          const it = CF.ITEMS[f.itemId];
-          add(dist, 10, `${it.icon} 採集 ${it.name}`, () => this.pickForage(f), f.x, f.y);
-        }
+        if (dist < 44) add(dist, 10, '採集', CF.ITEMS[f.itemId].icon, () => this.pickForage(f), f.x, f.y);
       });
 
-      // Catchable Bugs (requires Bug Net!)
+      // Catchable Bugs
       s.bugs.forEach((b) => {
         if (b.caught) return;
         const dist = Math.hypot(b.x - p.x, b.y - p.y);
-        if (dist < 28) {
-          const it = CF.ITEMS[b.itemId];
-          const lbl = s.upgrades.bug_net ? `🕸️ 揮網捕捉 ${it.name}` : `🦋 發現 ${it.name}（需在駄菓子屋買捕蟲網）`;
-          add(dist, 11, lbl, () => this.catchBug(b));
-        }
+        if (dist < 52) add(dist, 11, '捕蟲', 'bug_net', () => this.catchBug(b));
       });
 
-      // Photographable Wildlife (requires Vintage Camera!)
+      // Photographable Wildlife
       s.wildlife.forEach((w) => {
         if (!w.visible) return;
         const dist = Math.hypot(w.x - p.x, w.y - p.y);
-        if (dist < 38) {
-          const lbl = s.crafted.camera ? `📷 拍攝 ${w.name}寫真` : `🐦 發現 ${w.name}（在作業台做相機即可拍照）`;
-          add(dist, 10, lbl, () => this.snapWildlife(w));
-        }
+        if (dist < 68) add(dist, 11, '拍照', 'camera', () => this.snapWildlife(w));
       });
 
-      // June Hydrangea photography!
-      const hydDist = Math.hypot((st.hydrangea.x + 0.5) * TILE - p.x, (st.hydrangea.y + 0.5) * TILE - p.y);
-      if (hydDist < 28 && (month.num === 6 || month.num === 7)) {
-        add(hydDist, 10, '💐 欣賞／拍攝梅雨繡球花', () => this.interactHydrangea(), st.hydrangea.x, st.hydrangea.y);
+      // June Hydrangea
+      const hydDist = Math.hypot(st.hydrangea.x * TILE - p.x, st.hydrangea.y * TILE - p.y);
+      if (hydDist < 50 && (month.num === 6 || month.num === 7)) {
+        add(hydDist, 10, '賞繡球', 'camera', () => this.interactHydrangea());
       }
 
-      // Shiba Inu Dog
+      // Pets
       const dogDist = Math.hypot(s.dog.x - p.x, s.dog.y - p.y);
-      if (dogDist < 26) {
-        add(dogDist, 12, s.dog.adopted ? '🐕 撫摸柴犬「小豆」' : '📦 餵食紙箱裡的小柴犬並收養', () => this.interactDog());
-      }
+      if (dogDist < 48) add(dogDist, 12, s.dog.adopted ? '撫摸小豆' : '收養小柴', 'dog', () => this.interactDog());
 
-      // Calico Cat
       const catDist = Math.hypot(s.cat.x - p.x, s.cat.y - p.y);
-      if (catDist < 26) {
-        add(catDist, 12, s.cat.befriended ? '🐈 撫摸三花貓「小花」' : '🐈 餵食三花貓「小花」', () => this.interactCat());
-      }
+      if (catDist < 48) add(catDist, 12, s.cat.befriended ? '撫摸小花' : '餵三花貓', 'cat', () => this.interactCat());
 
       // Kominka Interior Stations
-      const kamadoDist = Math.hypot((st.kamado.x + 0.5) * TILE - p.x, (st.kamado.y + 0.5) * TILE - p.y);
-      const iroriDist = Math.hypot((st.irori.x + 0.5) * TILE - p.x, (st.irori.y + 0.5) * TILE - p.y);
-      if (kamadoDist < 28 || iroriDist < 28) {
-        const lbl = s.restorations.light_hearth ? '🔥 使用竈門與圍爐裏料理' : '🔥 投入 2 杉木柴火點燃灶台';
-        add(Math.min(kamadoDist, iroriDist), 12, lbl, () => this.interactHearth(), kamadoDist < iroriDist ? st.kamado.x : st.irori.x, kamadoDist < iroriDist ? st.kamado.y : st.irori.y);
+      const kamadoDist = Math.hypot(st.kamado.x * TILE - p.x, st.kamado.y * TILE - p.y);
+      const iroriDist = Math.hypot(st.irori.x * TILE - p.x, st.irori.y * TILE - p.y);
+      if (kamadoDist < 54 || iroriDist < 54) {
+        add(Math.min(kamadoDist, iroriDist), 12, s.restorations.light_hearth ? '料理' : '點灶火', 'cook', () => this.interactHearth());
       }
 
-      const wbDist = Math.hypot((st.workbench.x + 0.5) * TILE - p.x, (st.workbench.y + 0.5) * TILE - p.y);
-      if (wbDist < 26) {
-        add(wbDist, 12, '🔨 使用木工作業台（DIY製作）', () => CF.UI.openWorkbench(), st.workbench.x, st.workbench.y);
+      const wbDist = Math.hypot(st.workbench.x * TILE - p.x, st.workbench.y * TILE - p.y);
+      if (wbDist < 48) add(wbDist, 12, 'DIY製作', 'hammer', () => CF.UI.openWorkbench());
+
+      const millDist = Math.hypot(st.stoneMill.x * TILE - p.x, st.stoneMill.y * TILE - p.y);
+      if (millDist < 48) add(millDist, 12, '脫穀石臼', 'mill', () => CF.UI.openStoneMill());
+
+      if (!s.restorations.repair_house) {
+        const repDist = Math.hypot(st.houseRepair.x * TILE - p.x, st.houseRepair.y * TILE - p.y);
+        if (repDist < 46) add(repDist, 12, '修繕古民家', 'hammer', () => this.repairHouse());
       }
 
-      if (!s.restorations.repair_shoji) {
-        const shojiDist = Math.hypot((st.shojiSpot.x + 0.5) * TILE - p.x, (st.shojiSpot.y + 0.5) * TILE - p.y);
-        if (shojiDist < 24) {
-          add(shojiDist, 11, '📜 用 2 柴火＋1 和紙修補障子與屋頂', () => this.repairShoji(), st.shojiSpot.x, st.shojiSpot.y);
-        }
-      }
+      const futonDist = Math.hypot(st.futon.x * TILE - p.x, st.futon.y * TILE - p.y);
+      if (futonDist < 48) add(futonDist, 12, '就寢', 'sleep', () => CF.UI.openSleepConfirm());
 
-      const futonDist = Math.hypot((st.futon.x + 0.5) * TILE - p.x, (st.futon.y + 0.5) * TILE - p.y);
-      if (futonDist < 26) {
-        add(futonDist, 12, '🛌 鋪床就寢（迎接下個月）', () => CF.UI.openSleepConfirm(), st.futon.x, st.futon.y);
-      }
-
-      const engawaDist = Math.hypot((st.engawaSeat.x + 0.5) * TILE - p.x, (st.engawaSeat.y + 0.5) * TILE - p.y);
-      if (engawaDist < 22) {
-        add(engawaDist, 8, `🍵 坐在古民家緣廊欣賞${month.title}`, () => this.sitScenic('engawa'), st.engawaSeat.x, st.engawaSeat.y);
-      }
+      const engawaDist = Math.hypot(st.engawaSeat.x * TILE - p.x, st.engawaSeat.y * TILE - p.y);
+      if (engawaDist < 40) add(engawaDist, 8, '坐緣廊', 'sit', () => this.sitScenic('engawa'));
 
       // Well
-      const wellDist = Math.hypot((st.well.x + 0.5) * TILE - p.x, (st.well.y + 0.5) * TILE - p.y);
-      if (wellDist < 28) {
-        const lbl = s.restorations.repair_well ? '🪣 汲取清涼井水（補滿水壺）' : '🔧 用 2 杉木柴火修繕古井';
-        add(wellDist, 11, lbl, () => this.interactWell(), st.well.x, st.well.y);
+      const wellDist = Math.hypot(st.well.x * TILE - p.x, st.well.y * TILE - p.y);
+      if (wellDist < 56) {
+        add(wellDist, 12, s.restorations.repair_well ? '打水' : '修古井', s.restorations.repair_well ? 'watering_can' : 'hammer', () => this.interactWell());
       }
 
       // Koi Pond
-      if (Math.abs(p.x - st.pond.x * TILE) < 58 && Math.abs(p.y - st.pond.y * TILE) < 44) {
-        if (!s.restorations.restore_pond) {
-          add(20, 10, '🔧 用 3 柴火＋2 溪谷石塊整修錦鯉池', () => this.interactPond());
-        } else if (CF.State.getCount('koi_red') > 0 || CF.State.getCount('koi_gold') > 0) {
-          add(16, 12, '🎏 將錦鯉放流進庭院池塘', () => this.releaseKoi());
-        } else if (CF.State.getCount('koi_food') > 0) {
-          add(18, 11, '🫧 撒錦鯉飼料餵魚長大', () => this.feedKoi());
-        } else {
-          add(24, 5, '🎏 駐足欣賞庭院錦鯉池', () => this.admirePond());
-        }
+      if (Math.abs(p.x - st.pond.x * TILE) < 95 && Math.abs(p.y - st.pond.y * TILE) < 76) {
+        if (!s.restorations.restore_pond) add(24, 10, '修池塘', 'hammer', () => this.interactPond());
+        else if (CF.State.getCount('koi_red') > 0 || CF.State.getCount('koi_gold') > 0) add(18, 12, '放流錦鯉', 'koi', () => this.releaseKoi());
+        else if (CF.State.getCount('koi_food') > 0) add(20, 11, '餵錦鯉', 'koi_food', () => this.feedKoi());
+        else add(28, 5, '賞錦鯉', 'koi', () => this.admirePond());
       }
 
-      // Broken Village Bridge Repair
+      // Broken Village Bridge
       if (!s.restorations.repair_bridge) {
         const brDist = Math.hypot(st.bridgeRepair.x * TILE - p.x, st.bridgeRepair.y * TILE - p.y);
-        if (brDist < 30) {
-          add(brDist, 13, '🌉 用 3 杉木柴火修復村莊木橋', () => this.repairBridge());
-        }
+        if (brDist < 56) add(brDist, 13, '修村橋', 'hammer', () => this.repairBridge());
       }
 
-      // Shrine & Bell Tower
-      const shrineDist = Math.hypot((st.shrine.x + 0.5) * TILE - p.x, (st.shrine.y + 1.2) * TILE - p.y);
-      if (shrineDist < 34) {
-        const lbl = s.omikujiDoneThisMonth ? '⛩️ 搖鈴參拜稻荷神社' : '⛩️ 搖鈴參拜並抽御神籤（5 文）';
-        add(shrineDist, 12, lbl, () => this.interactShrine(), st.shrine.x, st.shrine.y);
-      }
+      // Shrine & Temple Bell Tower
+      const shrineDist = Math.hypot(st.shrine.x * TILE - p.x, (st.shrine.y + 0.8) * TILE - p.y);
+      if (shrineDist < 62) add(shrineDist, 12, s.omikujiDoneThisMonth ? '參拜' : '抽御神籤', 'shrine', () => this.interactShrine());
 
-      const bellDist = Math.hypot((st.bellTower.x + 0.5) * TILE - p.x, (st.bellTower.y + 1.1) * TILE - p.y);
-      if (bellDist < 32) {
-        add(bellDist, 12, '🔔 敲響山丘除夕梵鐘', () => this.ringTempleBell(), st.bellTower.x, st.bellTower.y);
-      }
+      const bellDist = Math.hypot(st.bellTower.x * TILE - p.x, (st.bellTower.y + 0.9) * TILE - p.y);
+      if (bellDist < 58) add(bellDist, 12, '敲梵鐘', 'bell', () => this.ringTempleBell());
 
-      // South Village NPCs & Benches
-      const shopDist = Math.hypot((st.dagashiya.x + 0.5) * TILE - p.x, (st.dagashiya.y + 0.5) * TILE - p.y);
-      if (shopDist < 32) {
-        add(shopDist, 12, '🏮 與駄菓子屋婆婆交易（買賣）', () => CF.UI.openShop('buy'), st.dagashiya.x, st.dagashiya.y);
-      }
+      // Benches & Fishing Pier
+      const benchDist = Math.hypot(st.bench.x * TILE - p.x, st.bench.y * TILE - p.y);
+      if (benchDist < 44) add(benchDist, 9, '賞櫻賞月', 'sit', () => this.sitScenic('bench'));
 
-      const headDist = Math.hypot((st.villageHead.x + 0.5) * TILE - p.x, (st.villageHead.y + 0.5) * TILE - p.y);
-      if (headDist < 32) {
-        add(headDist, 12, '🏛️ 拜訪村長（領取振興謝禮）', () => CF.UI.openVillageHead(), st.villageHead.x, st.villageHead.y);
-      }
+      const festDist = Math.hypot(st.festivalBench.x * TILE - p.x, st.festivalBench.y * TILE - p.y);
+      if (festDist < 50) add(festDist, 11, month.num === 8 ? '放煙火' : '眺望', month.num === 8 ? 'firework' : 'sit', () => this.sitScenic('festival'));
 
-      const benchDist = Math.hypot((st.bench.x + 0.5) * TILE - p.x, (st.bench.y + 0.5) * TILE - p.y);
-      if (benchDist < 24) {
-        add(benchDist, 9, `🌸 坐上河畔長椅欣賞${month.title}`, () => this.sitScenic('bench'), st.bench.x, st.bench.y);
-      }
-
-      const festDist = Math.hypot((st.festivalBench.x + 0.5) * TILE - p.x, (st.festivalBench.y + 0.5) * TILE - p.y);
-      if (festDist < 28) {
-        const lbl = month.num === 8 ? '🎆 坐上展望台施放夏祭煙火大會！' : '🌅 坐上南岸展望台眺望山村';
-        add(festDist, 11, lbl, () => this.sitScenic('festival'), st.festivalBench.x, st.festivalBench.y);
-      }
-
-      // Fishing Pier
       const pierDist = Math.hypot(st.pier.x * TILE - p.x, st.pier.y * TILE - p.y);
-      if (pierDist < 26) {
-        add(pierDist, 12, '🎣 在清溪木棧道拋竿釣魚', () => this.startFishing());
-      }
+      if (pierDist < 48) add(pierDist, 12, '釣魚', 'fishing_rod', () => this.startFishing());
 
       // Farm Plot
-      const offX = p.dir === 'left' ? -10 : p.dir === 'right' ? 10 : 0;
-      const offY = p.dir === 'up' ? -10 : p.dir === 'down' ? 10 : 0;
+      const offX = p.dir === 'left' ? -18 : p.dir === 'right' ? 18 : 0;
+      const offY = p.dir === 'up' ? -18 : p.dir === 'down' ? 18 : 0;
       const ftx = Math.floor((p.x + offX) / TILE);
       const fty = Math.floor((p.y + offY) / TILE);
       const plot = s.plots[`${ftx},${fty}`] || s.plots[`${Math.floor(p.x / TILE)},${Math.floor(p.y / TILE)}`];
       if (plot && !s.weeds.some((w) => !w.cleared && w.x === plot.x && w.y === plot.y)) {
-        const lbl = this.getFarmActionLabel(plot);
-        if (lbl) add(14, 8, lbl, () => this.interactFarmPlot(plot), plot.x, plot.y);
+        const info = this.getFarmActionInfo(plot);
+        if (info) add(18, 8, info.label, info.tool, () => this.interactFarmPlot(plot), plot.x, plot.y);
       }
 
       // Quick eat dish if selected
       const slot = CF.UI.getSelectedSlot();
       if (slot && slot.type === 'item' && CF.ITEMS[slot.id].category === 'dish') {
-        add(30, 1, `😋 食用 ${CF.ITEMS[slot.id].name}`, () => CF.UI.eatItem(slot.id));
+        add(34, 1, '食用', CF.ITEMS[slot.id].icon, () => CF.UI.eatItem(slot.id));
       }
 
-      if (!candidates.length) {
-        s.activeTarget = null;
-        CF.UI.setActionPrompt(null);
-        return;
-      }
+      if (!candidates.length) { s.activeTarget = null; return; }
       candidates.sort((a, b) => (b.priority - a.priority) || (a.dist - b.dist));
       s.activeTarget = candidates[0];
-      CF.UI.setActionPrompt(candidates[0].label);
     },
 
-    getFarmActionLabel(plot) {
+    getFarmActionInfo(plot) {
       if (plot.cropId) {
         const crop = CF.CROPS[plot.cropId];
-        if (plot.growth >= crop.days) return `🧺 收成 ${crop.name}`;
-        if (!plot.watered) return `💧 澆水灌溉 ${crop.name}`;
+        if (plot.growth >= crop.days) return { label: `收成`, tool: crop.itemId === 'rice' ? 'sickle' : 'hand' };
+        if (!plot.watered) return { label: '澆水', tool: 'watering_can' };
         return null;
       }
-      if (!plot.tilled) return '⛏️ 翻土開墾農地';
+      if (!plot.tilled) return { label: '耕地', tool: 'hoe' };
       const slot = CF.UI.getSelectedSlot();
-      if (slot && slot.type === 'item' && CF.ITEMS[slot.id].category === 'seed') {
-        return `🌱 播種 ${CF.ITEMS[slot.id].name}`;
-      }
-      const anySeed = this.findBestSeed();
-      if (anySeed) return `🌱 播種 ${CF.ITEMS[anySeed].name}`;
-      return '🌱 （需向駄菓子屋婆婆購買種子）';
+      const seedId = (slot && slot.type === 'item' && CF.ITEMS[slot.id].category === 'seed') ? slot.id : this.findBestSeed();
+      if (seedId) return { label: '播種', tool: CF.ITEMS[seedId].icon };
+      return null;
     },
 
     findBestSeed() {
@@ -543,49 +596,115 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     triggerPrimaryAction() {
       const t = CF.State.data.activeTarget;
-      if (t && t.action) {
-        CF.State.data.player.actionTimer = 0.22;
-        t.action();
-        CF.UI.refreshHUD();
-        CF.UI.renderQuickbar();
-      }
+      if (t && t.action) t.action();
     },
 
-    // --- Actions ---
+    // --- NPC Dialogues ---
+
+    talkVillageHead() {
+      const s = CF.State.data;
+      if (s.storyStep === 0) {
+        s.storyStep = 1;
+        CF.State.save();
+        CF.UI.openDialogue(
+          'village_head',
+          '青葉村村長',
+          '歡迎搬來青葉村！這棟老古民家雖然空置多年、院子長滿高草，但只要用鐮刀除草、進屋打掃、補好屋瓦與障子，一定能重現往日溫暖。南邊的斷橋修好後，記得過河來村裡逛逛喔！',
+          [
+            { label: '我會好好整修這裡！', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.toast('提示：先割除高草、走進古民家打掃，或用 3 杉木修好南側村橋'); } }
+          ]
+        );
+        return;
+      }
+      const done = CF.RESTORATIONS.filter((r) => s.restorations[r.id]).length;
+      CF.UI.openDialogue(
+        'village_head',
+        '青葉村村長',
+        `最近古民家整理得越來越有朝氣了呢！（目前整修進度 ${done}/${CF.RESTORATIONS.length}）若有完成山村振興委託，別忘了領取村裡的謝禮喔。`,
+        [
+          { label: '查看振興委託與謝禮', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.openVillageQuests(); } },
+          { label: '先告辭了', onClick: () => CF.UI.closeDialogue() }
+        ]
+      );
+    },
+
+    talkOldLady() {
+      const m = CF.MONTHS[CF.State.data.monthIndex];
+      CF.UI.openDialogue(
+        'old_lady',
+        '駄菓子屋婆婆',
+        `哎呀，是住進古民家的新鄰居呀！現在正是 ${m.num}月（${m.jp}），當季種子、捕蟲網、手漉和紙和江戶風鈴我都備齊了，慢慢挑吧！`,
+        [
+          { label: '逛逛駄菓子屋', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.openShop('buy'); } },
+          { label: '下次再來', onClick: () => CF.UI.closeDialogue() }
+        ]
+      );
+    },
+
+    talkPeddler() {
+      CF.UI.openDialogue(
+        'peddler',
+        '行商大叔',
+        '早安啊！不論是剛割下的農作、清溪釣起來的香魚、林間抓到的甲蟲，或是用底片拍下的山野寫真，我全都會用公道價收購喔！',
+        [
+          { label: '出售行囊物產', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.openShop('sell'); } },
+          { label: '再見', onClick: () => CF.UI.closeDialogue() }
+        ]
+      );
+    },
+
+    // --- Tactile Chores (with animated tools & radial progress ring!) ---
 
     clearWeed(w) {
       if (!CF.State.spendStamina(3)) return this.warnTired();
-      w.cleared = true;
-      CF.State.addItem('weeds', 1);
-      CF.State.data.stats.weedsCleared += 1;
-      CF.Audio.play('weed');
-      this.spawnBurst(w.x * TILE + 8, w.y * TILE + 8, '#66a850', 8);
-      this.spawnFloatingText('+1 雜草', w.x * TILE + 8, w.y * TILE, '#d8f5c4');
-      if (CF.State.data.stats.weedsCleared >= 5) CF.State.completeRestoration('clean_yard');
-      CF.State.save();
+      this.startChore({
+        tool: 'sickle', shortLabel: '割草中', sfx: 'sickle', particleColor: '#66ab52',
+        tx: w.x * TILE + 16, ty: w.y * TILE + 16, duration: 0.62,
+        onComplete: () => {
+          w.cleared = true;
+          CF.State.addItem('weeds', 1);
+          CF.State.data.stats.weedsCleared += 1;
+          this.spawnBurst(w.x * TILE + 16, w.y * TILE + 16, '#7ac462', 12);
+          this.spawnFloatingText('+1 乾草雜草', w.x * TILE + 16, w.y * TILE, '#d8f5c4');
+          if (CF.State.data.stats.weedsCleared >= 5) CF.State.completeRestoration('clean_yard');
+          CF.State.save();
+        }
+      });
     },
 
     cleanDust(d) {
       if (!CF.State.spendStamina(4)) return this.warnTired();
-      d.cleaned = true;
-      CF.Audio.play('weed');
-      this.spawnBurst(d.x * TILE + 8, d.y * TILE + 8, '#e3dccb', 10);
-      this.spawnFloatingText('亮晶晶！', d.x * TILE + 8, d.y * TILE, '#fff5b8');
-      if (CF.State.data.dust.every((x) => x.cleaned)) CF.State.completeRestoration('clean_house');
-      CF.State.save();
+      this.startChore({
+        tool: 'broom', shortLabel: '打掃中', sfx: 'broom', particleColor: '#e0d9c8',
+        tx: d.x * TILE + 14, ty: d.y * TILE + 14, duration: 0.72,
+        onComplete: () => {
+          d.cleaned = true;
+          this.spawnBurst(d.x * TILE + 14, d.y * TILE + 14, '#fff7d6', 12);
+          this.spawnFloatingText('擦拭乾淨！', d.x * TILE + 14, d.y * TILE, '#fff5b8');
+          if (CF.State.data.dust.every((x) => x.cleaned)) CF.State.completeRestoration('clean_house');
+          CF.State.save();
+        }
+      });
     },
 
     harvestNode(l) {
       if (!CF.State.spendStamina(6)) return this.warnTired();
-      l.chopped = true;
       const itemId = l.kind === 'stone' ? 'stone' : l.kind === 'bamboo' ? 'bamboo' : 'wood';
-      CF.State.addItem(itemId, 2);
-      CF.Audio.play('chop');
-      this.shakeTimer = 0.14;
       const col = itemId === 'stone' ? '#b0aca3' : itemId === 'bamboo' ? '#70b858' : '#b37646';
-      this.spawnBurst(l.x * TILE + 8, l.y * TILE + 8, col, 10);
-      this.spawnFloatingText(`+2 ${CF.ITEMS[itemId].name}`, l.x * TILE + 8, l.y * TILE, '#ffe7b3');
-      CF.State.save();
+      this.startChore({
+        tool: l.kind === 'stone' ? 'hammer' : 'axe',
+        shortLabel: l.kind === 'stone' ? '採石中' : l.kind === 'bamboo' ? '砍竹中' : '劈柴中',
+        sfx: l.kind === 'stone' ? 'hammer' : 'chop',
+        particleColor: col, tx: l.x * TILE + 16, ty: l.y * TILE + 16, duration: 0.85,
+        onComplete: () => {
+          l.chopped = true;
+          CF.State.addItem(itemId, 2);
+          this.shakeTimer = 0.14;
+          this.spawnBurst(l.x * TILE + 16, l.y * TILE + 16, col, 14);
+          this.spawnFloatingText(`+2 ${CF.ITEMS[itemId].name}`, l.x * TILE + 16, l.y * TILE, '#ffe7b3');
+          CF.State.save();
+        }
+      });
     },
 
     pickForage(f) {
@@ -593,47 +712,37 @@ window.ChillFarmer = window.ChillFarmer || {};
       const it = CF.ITEMS[f.itemId];
       CF.State.addItem(f.itemId, 1);
       CF.Audio.play('harvest');
-      this.spawnBurst(f.x * TILE + 8, f.y * TILE + 8, '#a8e68c', 8);
-      this.spawnFloatingText(`+1 ${it.name}`, f.x * TILE + 8, f.y * TILE, '#d6ffbf');
-      if (f.itemId === 'bamboo_shoot' && CF.MONTHS[CF.State.data.monthIndex].num === 3) {
-        CF.State.completeEvent('m03_bamboo');
-      }
+      this.spawnBurst(f.x * TILE + 16, f.y * TILE + 16, '#a8e68c', 10);
+      this.spawnFloatingText(`+1 ${it.name}`, f.x * TILE + 16, f.y * TILE, '#d6ffbf');
+      if (f.itemId === 'bamboo_shoot' && CF.MONTHS[CF.State.data.monthIndex].num === 3) CF.State.completeEvent('m03_bamboo');
       CF.State.save();
     },
 
     catchBug(b) {
       const s = CF.State.data;
-      if (!s.upgrades.bug_net) {
-        CF.UI.toast('🕸️ 需要「竹柄捕蟲網」才能捕蟲！過橋去駄菓子屋購買吧。');
-        return;
-      }
+      if (!s.upgrades.bug_net) { CF.UI.toast('需要「竹柄捕蟲網」才能捕蟲（於駄菓子屋購買）'); return; }
       if (!CF.State.spendStamina(3)) return this.warnTired();
       b.caught = true;
       const it = CF.ITEMS[b.itemId];
       CF.State.addItem(b.itemId, 1);
       s.stats.bugsCaught += 1;
       CF.Audio.play('net');
-      this.spawnBurst(b.x, b.y, '#ffe680', 12);
-      this.spawnFloatingText(`捕獲 ${it.name}！`, b.x, b.y - 8, '#fff29e');
-      CF.UI.toast(`🕸️ 抓到了「${it.name}」並收錄進圖鑑！`);
+      this.spawnBurst(b.x, b.y, '#ffe680', 14);
+      this.spawnFloatingText(`捕獲 ${it.name}！`, b.x, b.y - 12, '#fff29e');
       if (CF.MONTHS[s.monthIndex].num === 7) CF.State.completeEvent('m07_tanabata');
       CF.State.save();
     },
 
     snapWildlife(w) {
       const s = CF.State.data;
-      if (!s.crafted.camera) {
-        CF.UI.toast('📷 需要「復古底片相機」才能拍攝野鳥與狸貓！去屋內作業台製作吧。');
-        return;
-      }
+      if (!s.crafted.camera) { CF.UI.toast('需先在土間木工作業台製作「復古底片相機」'); return; }
       w.visible = false;
       const it = CF.ITEMS[w.photoId];
       CF.State.addItem(w.photoId, 1);
       s.stats.photosTaken += 1;
       this.cameraFlash = 1.0;
       CF.Audio.play('shutter');
-      this.spawnFloatingText(`📷 拍下 ${it.name}！`, w.x, w.y - 10, '#ffffff');
-      CF.UI.toast(`📷 喀嚓！拍下了珍貴的「${it.name}」！`);
+      this.spawnFloatingText(`拍下 ${it.name}！`, w.x, w.y - 14, '#ffffff');
       if (CF.MONTHS[s.monthIndex].num === 11) CF.State.completeEvent('m11_momiji');
       CF.State.save();
     },
@@ -644,10 +753,10 @@ window.ChillFarmer = window.ChillFarmer || {};
         this.cameraFlash = 1.0;
         CF.Audio.play('shutter');
         CF.State.addItem('photo_hydrangea', 1);
-        CF.UI.toast('📷 拍下了雨中盛開的「梅雨繡球寫真」！');
+        CF.UI.toast('拍下了雨中盛開的「梅雨繡球寫真」');
       } else {
         CF.Audio.play('harvest');
-        CF.UI.toast('💐 藍紫色的繡球花在雨季開得真美！');
+        CF.UI.toast('梅雨季的藍紫繡球花正悄悄盛開');
       }
       if (CF.MONTHS[s.monthIndex].num === 6) CF.State.completeEvent('m06_hydrangea');
       CF.State.save();
@@ -659,81 +768,99 @@ window.ChillFarmer = window.ChillFarmer || {};
       if (plot.cropId) {
         const crop = CF.CROPS[plot.cropId];
         if (plot.growth >= crop.days) {
-          CF.State.addItem(crop.itemId, 1);
-          s.stats.cropsHarvested += 1;
-          plot.cropId = null;
-          plot.growth = 0;
-          CF.Audio.play('harvest');
-          this.shakeTimer = 0.1;
-          this.spawnBurst(plot.x * TILE + 8, plot.y * TILE + 8, crop.color, 12);
-          this.spawnFloatingText(`收成 ${crop.name}！`, plot.x * TILE + 8, plot.y * TILE, '#fff099');
-          if (month.num === 10) CF.State.completeEvent('m10_harvest');
-          CF.State.save();
+          this.startChore({
+            tool: crop.itemId === 'rice' ? 'sickle' : 'hand', shortLabel: '收成中', sfx: 'harvest',
+            particleColor: crop.color, tx: plot.x * TILE + 16, ty: plot.y * TILE + 16, duration: 0.55,
+            onComplete: () => {
+              CF.State.addItem(crop.itemId, 1);
+              s.stats.cropsHarvested += 1;
+              plot.cropId = null; plot.growth = 0;
+              this.shakeTimer = 0.1;
+              this.spawnBurst(plot.x * TILE + 16, plot.y * TILE + 16, crop.color, 14);
+              this.spawnFloatingText(`收成 ${crop.name}！`, plot.x * TILE + 16, plot.y * TILE, '#fff099');
+              if (crop.itemId === 'rice') CF.UI.toast('收到帶殼稻穗！帶回土間石臼脫穀就能碾成白米');
+              if (month.num === 10) CF.State.completeEvent('m10_harvest');
+              CF.State.save();
+            }
+          });
           return;
         }
         if (!plot.watered) {
-          if (s.water <= 0) { CF.UI.toast('💧 水壺空了！去庭院古井汲水吧。'); return; }
+          if (s.water <= 0) { CF.UI.toast('水壺空了，請去庭院古井打水'); return; }
           if (!CF.State.spendStamina(2)) return this.warnTired();
-          s.water -= 1;
-          plot.watered = true;
-          CF.Audio.play('water');
-          this.spawnBurst(plot.x * TILE + 8, plot.y * TILE + 8, '#6ec8eb', 8);
-          this.spawnFloatingText('澆水完成', plot.x * TILE + 8, plot.y * TILE, '#a6e4ff');
-          CF.State.save();
+          this.startChore({
+            tool: 'watering_can', shortLabel: '澆水中', sfx: 'water', particleColor: '#6ec8eb',
+            tx: plot.x * TILE + 16, ty: plot.y * TILE + 16, duration: 0.52,
+            onComplete: () => {
+              s.water -= 1;
+              plot.watered = true;
+              this.spawnBurst(plot.x * TILE + 16, plot.y * TILE + 16, '#8ce0ff', 10);
+              CF.State.save();
+            }
+          });
         }
         return;
       }
 
       if (!plot.tilled) {
         if (!CF.State.spendStamina(4)) return this.warnTired();
-        plot.tilled = true;
-        if (s.weather === 'rain') plot.watered = true;
-        CF.Audio.play('dig');
-        this.spawnBurst(plot.x * TILE + 8, plot.y * TILE + 8, '#8a5d36', 8);
-        CF.State.save();
+        this.startChore({
+          tool: 'hoe', shortLabel: '翻土中', sfx: 'dig', particleColor: '#8a5d36',
+          tx: plot.x * TILE + 16, ty: plot.y * TILE + 16, duration: 0.65,
+          onComplete: () => {
+            plot.tilled = true;
+            if (s.weather === 'rain') plot.watered = true;
+            CF.State.save();
+          }
+        });
         return;
       }
 
       const slot = CF.UI.getSelectedSlot();
-      let seedId = (slot && slot.type === 'item' && CF.ITEMS[slot.id].category === 'seed') ? slot.id : this.findBestSeed();
-      if (!seedId || CF.State.getCount(seedId) <= 0) {
-        CF.UI.toast('🌱 背包裡沒有種子了，過橋去駄菓子屋購買吧！');
-        return;
-      }
+      const seedId = (slot && slot.type === 'item' && CF.ITEMS[slot.id].category === 'seed') ? slot.id : this.findBestSeed();
+      if (!seedId || CF.State.getCount(seedId) <= 0) { CF.UI.toast('行囊裡沒有種子了，過橋去駄菓子屋買吧'); return; }
       const seedItem = CF.ITEMS[seedId];
-      if (!seedItem.seasons.includes(month.season)) {
-        CF.UI.toast(`⚠️ ${seedItem.name} 不適合在${month.seasonName}季種植！`);
-        return;
-      }
+      if (!seedItem.seasons.includes(month.season)) { CF.UI.toast(`${seedItem.name} 不適合在${month.seasonName}季播種`); return; }
+
       CF.State.addItem(seedId, -1);
       plot.cropId = seedItem.cropId;
       plot.growth = 0;
       CF.Audio.play('dig');
-      this.spawnBurst(plot.x * TILE + 8, plot.y * TILE + 8, '#8fd16a', 8);
-      this.spawnFloatingText(`播種 ${CF.CROPS[plot.cropId].name}`, plot.x * TILE + 8, plot.y * TILE, '#c8f5a6');
+      this.spawnBurst(plot.x * TILE + 16, plot.y * TILE + 16, '#8fd16a', 10);
+      this.spawnFloatingText(`播種 ${CF.CROPS[plot.cropId].name}`, plot.x * TILE + 16, plot.y * TILE, '#c8f5a6');
       CF.State.save();
     },
 
-    repairShoji() {
+    repairHouse() {
       if (CF.State.getCount('wood') < 2 || CF.State.getCount('washi_paper') < 1) {
-        CF.UI.toast('📜 修補障子與屋頂需要 2 杉木柴火＋1 手漉和紙！');
+        CF.UI.toast('修繕屋頂與障子門需要：2 杉木柴火＋1 手漉和紙');
         return;
       }
-      CF.State.addItem('wood', -2);
-      CF.State.addItem('washi_paper', -1);
-      CF.State.completeRestoration('repair_shoji');
-      this.spawnBurst(24 * TILE + 8, 13 * TILE + 8, '#fff7e0', 18);
+      this.startChore({
+        tool: 'hammer', shortLabel: '修繕中', sfx: 'hammer', particleColor: '#f5e8cc',
+        tx: 21.3 * TILE, ty: 13.5 * TILE, duration: 1.15,
+        onComplete: () => {
+          CF.State.addItem('wood', -2);
+          CF.State.addItem('washi_paper', -1);
+          this.shakeTimer = 0.16;
+          CF.State.completeRestoration('repair_house');
+          this.spawnBurst(21.3 * TILE, 13.0 * TILE, '#fff5cc', 24);
+        }
+      });
     },
 
     interactHearth() {
       if (!CF.State.data.restorations.light_hearth) {
-        if (CF.State.getCount('wood') < 2) {
-          CF.UI.toast('🪵 需要 2 份杉木柴火才能點燃竈門灶台！');
-          return;
-        }
-        CF.State.addItem('wood', -2);
-        CF.State.completeRestoration('light_hearth');
-        this.spawnBurst(20 * TILE + 8, 9 * TILE + 8, '#ff9d3b', 16);
+        if (CF.State.getCount('wood') < 2) { CF.UI.toast('點燃土間竈門需要 2 份杉木柴火'); return; }
+        this.startChore({
+          tool: 'cook', shortLabel: '生火中', sfx: 'cook', particleColor: '#ff9d3b',
+          tx: 18.1 * TILE, ty: 10.4 * TILE, duration: 0.9,
+          onComplete: () => {
+            CF.State.addItem('wood', -2);
+            CF.State.completeRestoration('light_hearth');
+            this.spawnBurst(18.1 * TILE, 10.4 * TILE, '#ffb74d', 20);
+          }
+        });
         return;
       }
       CF.UI.openCooking();
@@ -742,40 +869,54 @@ window.ChillFarmer = window.ChillFarmer || {};
     interactWell() {
       const s = CF.State.data;
       if (!s.restorations.repair_well) {
-        if (CF.State.getCount('wood') < 2) { CF.UI.toast('🪵 修繕古井需要 2 份杉木柴火。'); return; }
-        CF.State.addItem('wood', -2);
-        CF.State.completeRestoration('repair_well');
-        s.water = s.maxWater;
-        this.spawnBurst(25 * TILE + 8, 18 * TILE + 8, '#7ad6f5', 14);
+        if (CF.State.getCount('wood') < 2) { CF.UI.toast('修繕古井轆轤需要 2 份杉木柴火'); return; }
+        this.startChore({
+          tool: 'hammer', shortLabel: '修井中', sfx: 'hammer', particleColor: '#d4a674',
+          tx: 21.5 * TILE, ty: 18.0 * TILE, duration: 0.95,
+          onComplete: () => {
+            CF.State.addItem('wood', -2);
+            s.water = s.maxWater;
+            CF.State.completeRestoration('repair_well');
+          }
+        });
         return;
       }
-      s.water = s.maxWater;
-      CF.Audio.play('water');
-      this.spawnBurst(25 * TILE + 8, 18 * TILE + 8, '#7ad6f5', 10);
-      this.spawnFloatingText('水壺補滿！', 25 * TILE + 8, 17 * TILE, '#9ee8ff');
-      CF.State.save();
+      this.startChore({
+        tool: 'watering_can', shortLabel: '打水中', sfx: 'water', particleColor: '#7ad6f5',
+        tx: 21.5 * TILE, ty: 18.0 * TILE, duration: 0.58,
+        onComplete: () => {
+          s.water = s.maxWater;
+          this.spawnFloatingText('水壺補滿！', 21.5 * TILE, 17.0 * TILE, '#9ee8ff');
+          CF.State.save();
+        }
+      });
     },
 
     interactPond() {
       if (CF.State.getCount('wood') < 3 || CF.State.getCount('stone') < 2) {
-        CF.UI.toast('🪵 整修庭院錦鯉池需要 3 份杉木柴火＋2 份溪谷石塊！');
+        CF.UI.toast('開鑿整修錦鯉池需要：3 杉木柴火＋2 溪谷石塊');
         return;
       }
-      CF.State.addItem('wood', -3);
-      CF.State.addItem('stone', -2);
-      CF.State.data.pondKoi.push({ color: '#e84a35', size: 1 });
-      CF.State.completeRestoration('restore_pond');
-      this.spawnBurst(29.5 * TILE, 18.5 * TILE, '#7ad6f5', 22);
+      this.startChore({
+        tool: 'hammer', shortLabel: '開鑿中', sfx: 'hammer', particleColor: '#7ad6f5',
+        tx: 26 * TILE, ty: 18.5 * TILE, duration: 1.15,
+        onComplete: () => {
+          CF.State.addItem('wood', -3);
+          CF.State.addItem('stone', -2);
+          CF.State.data.pondKoi.push({ color: '#e64732', size: 1 });
+          CF.State.completeRestoration('restore_pond');
+          this.spawnBurst(26 * TILE, 18.5 * TILE, '#9ee8ff', 24);
+        }
+      });
     },
 
     releaseKoi() {
       const isGold = CF.State.getCount('koi_gold') > 0;
       const id = isGold ? 'koi_gold' : 'koi_red';
       CF.State.addItem(id, -1);
-      CF.State.data.pondKoi.push({ color: isGold ? '#f7c531' : '#e84a35', size: 1 });
+      CF.State.data.pondKoi.push({ color: isGold ? '#f7c531' : '#e64732', size: 1 });
       CF.Audio.play('water');
-      CF.UI.toast(`🎏 放流了${CF.ITEMS[id].name}！池塘裡現在有 ${CF.State.data.pondKoi.length} 尾錦鯉。`);
-      this.spawnBurst(29.5 * TILE, 18.5 * TILE, isGold ? '#ffe066' : '#ff7755', 14);
+      CF.UI.toast(`放流${CF.ITEMS[id].name}！池塘現有 ${CF.State.data.pondKoi.length} 尾錦鯉`);
       CF.State.save();
     },
 
@@ -783,38 +924,38 @@ window.ChillFarmer = window.ChillFarmer || {};
       CF.State.addItem('koi_food', -1);
       CF.State.data.pondKoi.forEach((k) => { k.size = Math.min(3, (k.size || 1) + 1); });
       CF.Audio.play('water');
-      this.spawnBurst(29.5 * TILE, 18.5 * TILE, '#b8f0ff', 14);
-      this.spawnFloatingText('錦鯉長大了！✨', 29.5 * TILE, 17.5 * TILE, '#ffe794');
-      CF.UI.toast('🫧 餵了錦鯉飼料，池裡的錦鯉長得更大更鮮豔了！');
+      this.spawnFloatingText('錦鯉長大了！', 26 * TILE, 17.5 * TILE, '#ffe794');
       CF.State.save();
     },
 
     admirePond() {
       CF.State.recoverStamina(5);
       CF.Audio.play('water');
-      this.spawnFloatingText('悠閒賞魚 +5體力', 29.5 * TILE, 17.5 * TILE, '#a8ecff');
+      this.spawnFloatingText('悠閒賞魚 +5體力', 26 * TILE, 17.5 * TILE, '#a8ecff');
     },
 
     repairBridge() {
-      if (CF.State.getCount('wood') < 3) {
-        CF.UI.toast('🪵 修復村莊木橋需要 3 份杉木柴火（院子與東邊竹林旁就有木頭喔！）。');
-        return;
-      }
-      CF.State.addItem('wood', -3);
-      CF.State.completeRestoration('repair_bridge');
-      this.shakeTimer = 0.16;
-      this.spawnBurst(26.5 * TILE, 26 * TILE, '#d49a62', 20);
-      CF.UI.toast('🌉 木橋修好了！快過河拜訪駄菓子屋婆婆、村長與夏祭廣場吧！');
+      if (CF.State.getCount('wood') < 3) { CF.UI.toast('修復通往青葉村的木橋需要 3 份杉木柴火'); return; }
+      this.startChore({
+        tool: 'hammer', shortLabel: '修橋中', sfx: 'hammer', particleColor: '#d49a62',
+        tx: 23.5 * TILE, ty: 24.8 * TILE, duration: 1.15,
+        onComplete: () => {
+          CF.State.addItem('wood', -3);
+          this.shakeTimer = 0.18;
+          CF.State.completeRestoration('repair_bridge');
+          CF.UI.toast('村橋修好了！過河就能拜訪駄菓子屋婆婆、行商大叔與村長！');
+        }
+      });
     },
 
     interactDog() {
       const s = CF.State.data;
       if (!s.dog.adopted) {
-        const treats = ['grilled_ayu', 'onigiri', 'ayu', 'carp', 'iwana', 'rice'];
+        const treats = ['grilled_ayu', 'onigiri', 'ayu', 'carp', 'iwana'];
         const found = treats.find((id) => CF.State.getCount(id) > 0);
         if (!found) {
           CF.Audio.play('bark');
-          CF.UI.toast('📦 紙箱裡的小柴犬好餓！拿飯糰或溪魚餵牠吧。');
+          CF.UI.openDialogue('shiba', '紙箱裡的小柴犬', '嗚嗚……（圓滾滾的小柴犬縮在紙箱裡，看起來餓壞了。拿飯糰或溪魚餵牠吧！）');
           return;
         }
         CF.State.addItem(found, -1);
@@ -822,8 +963,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         s.dog.affection = 1;
         CF.Audio.play('bark');
         CF.State.completeRestoration('adopt_shiba');
-        CF.UI.toast(`❤️ 餵了 ${CF.ITEMS[found].name}，柴犬「小豆」開心地繫上紅領巾跟著你了！`);
-        this.spawnBurst(s.dog.x, s.dog.y - 6, '#ff6b81', 14);
+        CF.UI.openDialogue('shiba', '柴犬「小豆」', `汪汪！（小柴犬開心地吃掉 ${CF.ITEMS[found].name}，搖著尾巴繫上紅領巾，從今以後就是你的家人了！）`);
         return;
       }
       CF.Audio.play('bark');
@@ -831,11 +971,11 @@ window.ChillFarmer = window.ChillFarmer || {};
         s.dog.pettedToday = true;
         s.dog.affection += 1;
         CF.State.recoverStamina(10);
-        this.spawnFloatingText('汪！❤️ +10體力', s.dog.x, s.dog.y - 12, '#ffb3c1');
+        this.spawnFloatingText('汪！+10體力', s.dog.x, s.dog.y - 24, '#ffb3c1');
       } else {
-        this.spawnFloatingText('汪汪！❤️', s.dog.x, s.dog.y - 12, '#ffb3c1');
+        this.spawnFloatingText('汪汪！', s.dog.x, s.dog.y - 24, '#ffb3c1');
       }
-      this.spawnBurst(s.dog.x, s.dog.y - 6, '#ff6b81', 8);
+      this.spawnBurst(s.dog.x, s.dog.y - 12, '#ff6b81', 10);
       CF.State.save();
     },
 
@@ -844,27 +984,21 @@ window.ChillFarmer = window.ChillFarmer || {};
       if (!s.cat.befriended) {
         const treats = ['grilled_ayu', 'ayu', 'carp', 'iwana'];
         const found = treats.find((id) => CF.State.getCount(id) > 0);
-        if (!found) {
-          CF.Audio.play('meow');
-          CF.UI.toast('🐈 三花貓「小花」喵喵叫著想吃溪魚！');
-          return;
-        }
+        if (!found) { CF.Audio.play('meow'); CF.UI.toast('三花貓「小花」喵喵叫著想吃新鮮溪魚'); return; }
         CF.State.addItem(found, -1);
         s.cat.befriended = true;
-        s.cat.affection = 1;
         CF.Audio.play('meow');
         CF.State.completeRestoration('befriend_cat');
-        CF.UI.toast('🐈 小花吃得心滿意足！明早起牠就會來古民家緣廊陪你曬太陽！');
-        this.spawnBurst(s.cat.x, s.cat.y - 6, '#ffb3c1', 14);
+        CF.UI.toast('小花吃得好滿足！下個月起牠就會來古民家緣廊打盹');
         return;
       }
       CF.Audio.play('meow');
       if (!s.cat.pettedToday) {
         s.cat.pettedToday = true;
         CF.State.recoverStamina(8);
-        this.spawnFloatingText('喵～❤️ +8體力', s.cat.x, s.cat.y - 12, '#ffd6e0');
+        this.spawnFloatingText('喵～ +8體力', s.cat.x, s.cat.y - 22, '#ffd6e0');
       } else {
-        this.spawnFloatingText('呼嚕呼嚕❤️', s.cat.x, s.cat.y - 12, '#ffd6e0');
+        this.spawnFloatingText('呼嚕呼嚕', s.cat.x, s.cat.y - 22, '#ffd6e0');
       }
       CF.State.save();
     },
@@ -874,7 +1008,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       const month = CF.MONTHS[s.monthIndex];
       CF.Audio.play('bell');
       s.stats.shrineVisits += 1;
-      this.spawnBurst(9 * TILE + 8, 4 * TILE + 4, '#ffe082', 14);
+      this.spawnBurst(6.8 * TILE, 6.2 * TILE, '#ffe082', 16);
       CF.State.completeRestoration('restore_shrine');
       if (month.num === 1) CF.State.completeEvent('m01_hatsumode');
 
@@ -888,8 +1022,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         CF.UI.openOmikujiResult(pick);
       } else {
         CF.State.recoverStamina(12);
-        this.spawnFloatingText('搖鈴祈福 +12體力', 9 * TILE + 8, 4 * TILE, '#ffe794');
-        CF.UI.toast('⛩️ 搖響清脆鈴聲，心境一片祥和。');
+        this.spawnFloatingText('搖鈴參拜 +12體力', 6.8 * TILE, 5.5 * TILE, '#ffe794');
         CF.State.save();
       }
     },
@@ -897,12 +1030,11 @@ window.ChillFarmer = window.ChillFarmer || {};
     ringTempleBell() {
       const s = CF.State.data;
       s.bellSwing = 1.6;
-      this.shakeTimer = 0.2;
+      this.shakeTimer = 0.22;
       CF.Audio.play('gong');
-      this.spawnBurst(13 * TILE + 8, 5 * TILE + 4, '#ffe699', 16);
-      this.spawnFloatingText('嗡——除夕梵鐘響徹山谷', 13 * TILE + 8, 4 * TILE, '#fff3b8');
+      this.spawnBurst(12.2 * TILE, 5.6 * TILE, '#ffe699', 18);
+      this.spawnFloatingText('嗡——除夕梵鐘迴盪山谷', 12.2 * TILE, 4.8 * TILE, '#fff3b8');
       if (CF.MONTHS[s.monthIndex].num === 12) CF.State.completeEvent('m12_joya');
-      CF.UI.toast('🔔 渾厚的梵鐘聲在山谷間悠長迴盪。');
       CF.State.save();
     },
 
@@ -915,19 +1047,18 @@ window.ChillFarmer = window.ChillFarmer || {};
       CF.Audio.play('harvest');
 
       if (spot === 'festival' && month.num === 8) {
-        // Trigger joyful August Summer Fireworks Show!
-        s.timeMinutes = Math.max(s.timeMinutes, 1140); // shift to starry festival night!
+        s.timeMinutes = Math.max(s.timeMinutes, 1140);
         for (let i = 0; i < 4; i++) setTimeout(() => this.launchFirework(), i * 380);
         CF.State.completeEvent('m08_festival');
-        CF.UI.toast('🎆 八月夏祭夜空煙火大會燦爛綻放！');
+        CF.UI.toast('八月夏祭夜空煙火大會燦爛綻放！');
       } else if (month.num === 4) {
         CF.State.completeEvent('m04_hanami');
-        this.spawnFloatingText('🌸 櫻花樹下花見 +12體力', s.player.x, s.player.y - 14, '#ffd1e3');
+        this.spawnFloatingText('櫻花樹下花見 +12體力', s.player.x, s.player.y - 36, '#ffd1e3');
       } else if (month.num === 9) {
         CF.State.completeEvent('m09_tsukimi');
-        this.spawnFloatingText('🌕 十五夜賞月 +12體力', s.player.x, s.player.y - 14, '#fff2ad');
+        this.spawnFloatingText('十五夜賞月 +12體力', s.player.x, s.player.y - 36, '#fff2ad');
       } else {
-        this.spawnFloatingText(`靜享${month.title} +12體力`, s.player.x, s.player.y - 14, '#d6ffbf');
+        this.spawnFloatingText(`靜享${month.title} +12體力`, s.player.x, s.player.y - 36, '#d6ffbf');
       }
       CF.State.save();
     },
@@ -940,16 +1071,15 @@ window.ChillFarmer = window.ChillFarmer || {};
       s.player.dir = 'down';
       s.fishing = {
         active: true, state: 'waiting',
-        waitTimer: 1.1 + Math.random() * 1.6,
+        waitTimer: 1.1 + Math.random() * 1.5,
         biteTimer: 3.4,
-        bobberX: 18.5 * TILE + (Math.random() * 10 - 5),
-        bobberY: 27.3 * TILE,
+        bobberX: 16.5 * TILE + (Math.random() * 14 - 7),
+        bobberY: 26.5 * TILE,
         zoneStart: 0.34 + Math.random() * 0.24,
         zoneWidth: 0.26,
         markerPos: 0.1, markerDir: 1
       };
       CF.Audio.play('cast');
-      CF.UI.setActionPrompt(null);
       CF.UI.updateFishingUI(s.fishing);
     },
 
@@ -962,14 +1092,14 @@ window.ChillFarmer = window.ChillFarmer || {};
         if (f.waitTimer <= 0) {
           f.state = 'bite'; f.markerPos = 0.08; f.markerDir = 1;
           CF.Audio.play('bite');
-          this.spawnBurst(f.bobberX, f.bobberY, '#ffffff', 10);
+          this.spawnBurst(f.bobberX, f.bobberY, '#ffffff', 12);
         }
       } else {
-        f.markerPos += f.markerDir * dt * 0.92;
+        f.markerPos += f.markerDir * dt * 0.9;
         if (f.markerPos >= 0.96) { f.markerPos = 0.96; f.markerDir = -1; }
         if (f.markerPos <= 0.04) { f.markerPos = 0.04; f.markerDir = 1; }
         f.biteTimer -= dt;
-        if (f.biteTimer <= 0) { CF.UI.toast('🐟 魚兒游走了！'); this.cancelFishing(); return; }
+        if (f.biteTimer <= 0) { CF.UI.toast('魚兒游走了'); this.cancelFishing(); return; }
       }
       CF.UI.updateFishingUI(f);
     },
@@ -978,7 +1108,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       const s = CF.State.data;
       const f = s.fishing;
       if (!f || !f.active) return;
-      if (f.state === 'waiting') { CF.UI.toast('🎣 等魚兒咬鉤再拉！'); this.cancelFishing(); return; }
+      if (f.state === 'waiting') { CF.UI.toast('等魚兒咬鉤再拉竿！'); this.cancelFishing(); return; }
       if (f.markerPos >= f.zoneStart && f.markerPos <= f.zoneStart + f.zoneWidth) {
         const r = Math.random();
         const fishId = r < 0.38 ? 'ayu' : r < 0.64 ? 'carp' : r < 0.80 ? 'iwana' : r < 0.93 ? 'koi_red' : 'koi_gold';
@@ -987,12 +1117,12 @@ window.ChillFarmer = window.ChillFarmer || {};
         s.stats.fishCaught += 1;
         CF.Audio.play('catch');
         this.shakeTimer = 0.16;
-        this.spawnBurst(f.bobberX, f.bobberY, '#9ee8ff', 16);
-        this.spawnFloatingText(`釣到 ${item.name}！`, s.player.x, s.player.y - 16, '#9ee8ff');
-        CF.UI.toast(`🎣 釣起了一尾「${item.name}」！`);
+        this.spawnBurst(f.bobberX, f.bobberY, '#9ee8ff', 18);
+        this.spawnFloatingText(`釣到 ${item.name}！`, s.player.x, s.player.y - 36, '#9ee8ff');
+        CF.UI.toast(`釣起了一尾「${item.name}」！`);
         CF.State.save();
       } else {
-        CF.UI.toast('💦 差一點點！看準綠區再按下收竿。');
+        CF.UI.toast('差一點點，看準綠區再收竿！');
       }
       this.cancelFishing();
     },
@@ -1015,13 +1145,11 @@ window.ChillFarmer = window.ChillFarmer || {};
         this.snapCamera();
         CF.UI.refreshHUD();
         CF.UI.renderQuickbar();
-        CF.UI.toast(`${month.icon} 迎來【第 ${CF.State.data.year} 年・${month.num}月（${month.jp}）】${month.title}！`);
+        CF.UI.toast(`迎來【第 ${CF.State.data.year} 年・${month.num}月 ${month.jp}】${month.title}`);
       };
     },
 
-    warnTired() {
-      CF.UI.toast('😮‍💨 體力不足了！吃料理、坐緣廊或回和室就寢吧。');
-    },
+    warnTired() { CF.UI.toast('體力不足！吃料理、坐緣廊或回和室就寢吧'); },
 
     // --- Fireworks & Particles ---
 
@@ -1031,26 +1159,23 @@ window.ChillFarmer = window.ChillFarmer || {};
       const cy = this.viewH * (0.14 + Math.random() * 0.28);
       const colors = ['#ff6b6b', '#ffd93d', '#6bcbff', '#ff9ff3', '#7bed9f'];
       const col = colors[Math.floor(Math.random() * colors.length)];
-      for (let i = 0; i < 24; i++) {
-        const ang = (Math.PI * 2 * i) / 24;
-        const spd = 45 + Math.random() * 65;
-        this.fireworks.push({ x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1.2, maxLife: 1.2, color: col });
+      for (let i = 0; i < 26; i++) {
+        const ang = (Math.PI * 2 * i) / 26;
+        const spd = 45 + Math.random() * 68;
+        this.fireworks.push({ x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1.25, maxLife: 1.25, color: col });
       }
     },
 
     updateFireworks(dt) {
       for (let i = this.fireworks.length - 1; i >= 0; i--) {
         const fw = this.fireworks[i];
-        fw.x += fw.vx * dt;
-        fw.y += fw.vy * dt;
-        fw.vy += 40 * dt;
-        fw.life -= dt;
+        fw.x += fw.vx * dt; fw.y += fw.vy * dt; fw.vy += 42 * dt; fw.life -= dt;
         if (fw.life <= 0) this.fireworks.splice(i, 1);
       }
     },
 
     seedAmbientParticles() {
-      for (let i = 0; i < 42; i++) this.particles.push(this.makeSeasonParticle(true));
+      for (let i = 0; i < 46; i++) this.particles.push(this.makeSeasonParticle(true));
     },
 
     makeSeasonParticle(randomY) {
@@ -1058,27 +1183,27 @@ window.ChillFarmer = window.ChillFarmer || {};
       return {
         ambient: true, kind: month.particle,
         x: Math.random() * CF.MAP_W * TILE,
-        y: randomY ? Math.random() * CF.MAP_H * TILE : -10,
-        vx: month.particle === 'firefly' ? (Math.random() - 0.5) * 14 : -10 - Math.random() * 14,
-        vy: month.particle === 'firefly' ? (Math.random() - 0.5) * 10 : 11 + Math.random() * 15,
+        y: randomY ? Math.random() * CF.MAP_H * TILE : -12,
+        vx: month.particle === 'firefly' ? (Math.random() - 0.5) * 22 : -14 - Math.random() * 20,
+        vy: month.particle === 'firefly' ? (Math.random() - 0.5) * 16 : 16 + Math.random() * 22,
         phase: Math.random() * Math.PI * 2,
-        size: month.particle === 'snow' ? 2 : 3
+        size: month.particle === 'snow' ? 3 : 4
       };
     },
 
     spawnBurst(x, y, color, count) {
       for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2;
-        const sp = 18 + Math.random() * 34;
+        const sp = 28 + Math.random() * 48;
         this.particles.push({
-          ambient: false, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 12,
-          life: 0.45 + Math.random() * 0.25, maxLife: 0.7, color, size: 2 + Math.floor(Math.random() * 2)
+          ambient: false, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 22,
+          life: 0.45 + Math.random() * 0.25, maxLife: 0.7, color, size: 3 + Math.floor(Math.random() * 2)
         });
       }
     },
 
     spawnFloatingText(text, x, y, color) {
-      this.floatingTexts.push({ text, x, y, color: color || '#fff9e0', life: 1.4, maxLife: 1.4 });
+      this.floatingTexts.push({ text, x, y, color: color || '#fff9e0', life: 1.45, maxLife: 1.45 });
     },
 
     updateParticles(dt) {
@@ -1087,13 +1212,13 @@ window.ChillFarmer = window.ChillFarmer || {};
         const pt = this.particles[i];
         if (pt.ambient) {
           pt.kind = month.particle;
-          pt.x += (pt.vx + Math.sin(this.timeSec * 2 + pt.phase) * 8) * dt;
+          pt.x += (pt.vx + Math.sin(this.timeSec * 2 + pt.phase) * 12) * dt;
           pt.y += pt.vy * dt;
-          if (pt.y > CF.MAP_H * TILE + 8 || pt.x < -12 || pt.x > CF.MAP_W * TILE + 12 || pt.y < -14) {
+          if (pt.y > CF.MAP_H * TILE + 12 || pt.x < -16 || pt.x > CF.MAP_W * TILE + 16 || pt.y < -18) {
             this.particles[i] = this.makeSeasonParticle(pt.kind === 'firefly');
           }
         } else {
-          pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 45 * dt; pt.life -= dt;
+          pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 85 * dt; pt.life -= dt;
           if (pt.life <= 0) this.particles.splice(i, 1);
         }
       }
@@ -1102,7 +1227,7 @@ window.ChillFarmer = window.ChillFarmer || {};
     updateFloatingTexts(dt) {
       for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
         const ft = this.floatingTexts[i];
-        ft.y -= 14 * dt; ft.life -= dt;
+        ft.y -= 22 * dt; ft.life -= dt;
         if (ft.life <= 0) this.floatingTexts.splice(i, 1);
       }
     },
@@ -1120,30 +1245,26 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       // World Space
       ctx.save();
-      ctx.scale(ZOOM, ZOOM);
-      const sxShake = this.shakeTimer > 0 ? Math.sin(this.timeSec * 65) * 1.4 : 0;
-      const syShake = this.shakeTimer > 0 ? Math.cos(this.timeSec * 55) * 1.1 : 0;
+      ctx.scale(this.zoom, this.zoom);
+      const sxShake = this.shakeTimer > 0 ? Math.sin(this.timeSec * 65) * 2.2 : 0;
+      const syShake = this.shakeTimer > 0 ? Math.cos(this.timeSec * 55) * 1.8 : 0;
       ctx.translate(-Math.floor(this.camX) + sxShake, -Math.floor(this.camY) + syShake);
 
-      CF.Renderer.drawWorld(ctx, s, this.camX, this.camY, this.viewW, this.viewH, ZOOM, this.timeSec);
+      CF.Renderer.drawWorld(ctx, s, this.camX, this.camY, this.viewW, this.viewH, this.zoom, this.timeSec);
 
       // Ambient & burst particles
       const isEvening = s.timeMinutes >= 960;
       for (let i = 0; i < this.particles.length; i++) {
         const pt = this.particles[i];
         if (pt.ambient) {
-          if (pt.kind === 'sakura') {
-            ctx.fillStyle = '#ffd1e2'; ctx.fillRect(pt.x, pt.y, 3, 2);
-          } else if (pt.kind === 'petal_green' || pt.kind === 'rain_leaf') {
-            ctx.fillStyle = '#9be07b'; ctx.fillRect(pt.x, pt.y, 2, 2);
-          } else if (pt.kind === 'maple') {
-            ctx.fillStyle = pt.phase > 3 ? '#d94826' : '#eb8d2c'; ctx.fillRect(pt.x, pt.y, 3, 2);
-          } else if (pt.kind === 'snow') {
-            ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(pt.x, pt.y, 2, 2);
-          } else if (pt.kind === 'firefly') {
+          if (pt.kind === 'sakura') { ctx.fillStyle = '#ffd1e2'; ctx.fillRect(pt.x, pt.y, 4, 3); }
+          else if (pt.kind === 'petal_green' || pt.kind === 'rain_leaf') { ctx.fillStyle = '#9be07b'; ctx.fillRect(pt.x, pt.y, 3, 3); }
+          else if (pt.kind === 'maple') { ctx.fillStyle = pt.phase > 3 ? '#d94826' : '#eb8d2c'; ctx.fillRect(pt.x, pt.y, 4, 3); }
+          else if (pt.kind === 'snow') { ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(pt.x, pt.y, 3, 3); }
+          else if (pt.kind === 'firefly') {
             const g = (0.35 + 0.65 * Math.abs(Math.sin(this.timeSec * 3 + pt.phase))) * (isEvening ? 1 : 0.45);
             ctx.fillStyle = `rgba(215, 255, 120, ${g.toFixed(2)})`;
-            ctx.fillRect(pt.x, pt.y, 2, 2);
+            ctx.fillRect(pt.x, pt.y, 4, 4);
           }
         } else {
           ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
@@ -1154,10 +1275,11 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
       ctx.restore();
 
-      // Atmospheric lighting & Rain overlay
-      CF.Renderer.drawAtmosphere(ctx, this.viewW, this.viewH, s, this.timeSec);
+      // Drifting cloud shadows & Real Night/Dusk Cutout Lightmap + Rain
+      CF.Terrain.drawCloudShadows(ctx, this.viewW, this.viewH, this.timeSec, s.weather);
+      CF.Terrain.drawLightingAndWeather(ctx, this.viewW, this.viewH, s, this.camX, this.camY, this.zoom, this.timeSec);
 
-      // Fireworks bursts in screen space
+      // Fireworks
       this.fireworks.forEach((fw) => {
         ctx.globalAlpha = Math.max(0, fw.life / fw.maxLife);
         ctx.fillStyle = fw.color;
@@ -1165,55 +1287,52 @@ window.ChillFarmer = window.ChillFarmer || {};
         ctx.globalAlpha = 1;
       });
 
-      // Crisp Landmark Name Tags
-      if (this.started) {
+      // Subtle Washi Nameplates ONLY above key NPCs & unfixed bridge (ZERO emojis!)
+      if (this.started && !CF.UI.dialogueOpen) {
         const st = CF.World.stations;
+        const vhPos = s.storyStep < 2 ? { x: 20 * TILE + 16, y: 15.6 * TILE } : { x: st.villageHead.x * TILE, y: st.villageHead.y * TILE };
         const labels = [
-          { text: '⛩️ 稻荷神社', x: (st.shrine.x + 0.5) * TILE, y: (st.shrine.y - 1.2) * TILE },
-          { text: '🔔 除夕梵鐘', x: (st.bellTower.x + 0.5) * TILE, y: (st.bellTower.y - 1.1) * TILE },
-          { text: '🏮 駄菓子屋婆婆', x: (st.dagashiya.x + 0.5) * TILE, y: (st.dagashiya.y - 1.4) * TILE },
-          { text: '🏛️ 村長', x: (st.villageHead.x + 0.5) * TILE, y: (st.villageHead.y - 1.4) * TILE },
-          { text: '🎣 清溪釣點', x: st.pier.x * TILE, y: 23.6 * TILE },
-          { text: s.restorations.repair_bridge ? '🌉 往村莊木橋' : '🚧 斷裂村橋（3柴火）', x: st.bridgeRepair.x * TILE, y: 24.4 * TILE },
-          { text: s.dog.adopted ? '🐕 小豆' : '📦 紙箱小柴犬', x: s.dog.x, y: s.dog.y - 14 },
-          { text: s.cat.befriended ? '🐈 小花' : '🐈 三花貓', x: s.cat.x, y: s.cat.y - 13 }
+          { text: '村長', x: vhPos.x, y: vhPos.y - 44 },
+          { text: '駄菓子屋婆婆', x: st.dagashiya.x * TILE, y: st.dagashiya.y * TILE - 44 },
+          { text: '行商大叔', x: st.peddler.x * TILE, y: st.peddler.y * TILE - 44 },
+          { text: s.dog.adopted ? '小豆' : '紙箱小柴犬', x: s.dog.x, y: s.dog.y - 26 }
         ];
+        if (!s.restorations.repair_bridge) {
+          labels.push({ text: '斷裂木橋（需3杉木）', x: st.bridgeRepair.x * TILE, y: 24.4 * TILE });
+        }
         ctx.font = 'bold 11px "Noto Sans TC", sans-serif';
         ctx.textAlign = 'center';
         labels.forEach((lb) => {
-          const lx = (lb.x - this.camX) * ZOOM;
-          const ly = (lb.y - this.camY) * ZOOM;
-          if (lx > 45 && lx < this.viewW - 45 && ly > 74 && ly < this.viewH - 78) {
+          const lx = (lb.x - this.camX) * this.zoom;
+          const ly = (lb.y - this.camY) * this.zoom;
+          if (lx > 40 && lx < this.viewW - 40 && ly > 66 && ly < this.viewH - 76) {
             const w = ctx.measureText(lb.text).width + 12;
-            ctx.fillStyle = 'rgba(40, 27, 17, 0.74)';
+            ctx.fillStyle = 'rgba(42, 28, 18, 0.76)';
             ctx.fillRect(lx - w / 2, ly - 11, w, 16);
-            ctx.fillStyle = '#fff5dc';
+            ctx.fillStyle = '#fbf4e3';
             ctx.fillText(lb.text, lx, ly + 1);
           }
         });
       }
 
-      // Floating feedback texts
+      // Floating texts
       ctx.font = 'bold 14px "Noto Sans TC", sans-serif';
       ctx.textAlign = 'center';
       this.floatingTexts.forEach((ft) => {
-        const sx = (ft.x - this.camX) * ZOOM;
-        const sy = (ft.y - this.camY) * ZOOM;
+        const sx = (ft.x - this.camX) * this.zoom;
+        const sy = (ft.y - this.camY) * this.zoom;
         ctx.globalAlpha = Math.min(1, ft.life / 0.4);
-        ctx.fillStyle = 'rgba(28, 18, 10, 0.78)';
+        ctx.fillStyle = 'rgba(28, 18, 10, 0.8)';
         ctx.fillText(ft.text, sx + 1, sy + 1);
         ctx.fillStyle = ft.color;
         ctx.fillText(ft.text, sx, sy);
         ctx.globalAlpha = 1;
       });
 
-      // Camera shutter flash
       if (this.cameraFlash > 0.02) {
-        ctx.fillStyle = `rgba(255, 255, 250, ${(this.cameraFlash * 0.75).toFixed(3)})`;
+        ctx.fillStyle = `rgba(255, 255, 250, ${(this.cameraFlash * 0.78).toFixed(3)})`;
         ctx.fillRect(0, 0, this.viewW, this.viewH);
       }
-
-      // Sleep transition fade
       if (this.fadeAlpha > 0.01) {
         ctx.fillStyle = `rgba(14, 16, 26, ${this.fadeAlpha.toFixed(3)})`;
         ctx.fillRect(0, 0, this.viewW, this.viewH);
