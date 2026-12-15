@@ -29,6 +29,8 @@ window.ChillFarmer = window.ChillFarmer || {};
     // Real Nano Banana sliced 16-bit characters & pets!
     char_player: 'assets/char_player.png',
     char_player_flip: 'assets/char_player_flip.png',
+    char_player_rain: 'assets/char_player_rain.png',
+    char_player_rain_flip: 'assets/char_player_rain_flip.png',
     char_village_head: 'assets/char_village_head.png',
     char_old_lady: 'assets/char_old_lady.png',
     char_peddler: 'assets/char_peddler.png',
@@ -65,6 +67,18 @@ window.ChillFarmer = window.ChillFarmer || {};
     prop_drying_rack_ready: 'assets/prop_drying_rack_ready.png',
     prop_tea_set: 'assets/prop_tea_set.png',
     prop_garden_bonsai: 'assets/prop_garden_bonsai.png',
+    prop_hanami_blanket: 'assets/prop_hanami_blanket.png',
+    prop_bonfire: 'assets/prop_bonfire.png',
+    prop_koinobori: 'assets/prop_koinobori.png',
+    prop_tanabata: 'assets/prop_tanabata.png',
+    prop_kadomatsu: 'assets/prop_kadomatsu.png',
+    prop_tsukimi_stand: 'assets/prop_tsukimi_stand.png',
+    prop_hina_dolls: 'assets/prop_hina_dolls.png',
+    prop_teruteru: 'assets/prop_teruteru.png',
+    bug_butterfly: 'assets/bug_butterfly.png',
+    bug_cicada: 'assets/bug_cicada.png',
+    bug_kabuto: 'assets/bug_kabuto.png',
+    bug_dragonfly: 'assets/bug_dragonfly.png',
     // Unified 16-bit Wildlife & Forageables
     wildlife_kingfisher: 'assets/wildlife_kingfisher.png',
     wildlife_tanuki: 'assets/wildlife_tanuki.png',
@@ -82,7 +96,7 @@ window.ChillFarmer = window.ChillFarmer || {};
   Object.entries(ASSET_URLS).forEach(([key, url]) => {
     const im = new Image();
     im.onload = () => { loadedCount++; };
-    im.src = url + '?v=17';
+    im.src = url + '?v=19';
     IMGS[key] = im;
   });
 
@@ -420,9 +434,13 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     drawPlayerSprite(ctx, p, activeChore, raining, fishing, timeSec) {
-      const key = p.dir === 'right' ? 'char_player_flip' : 'char_player';
-      if (!isReady(key)) return;
-      const im = IMGS[key];
+      const key = raining
+        ? (p.dir === 'right' ? 'char_player_rain_flip' : 'char_player_rain')
+        : (p.dir === 'right' ? 'char_player_flip' : 'char_player');
+      const fallbackKey = p.dir === 'right' ? 'char_player_flip' : 'char_player';
+      const useKey = isReady(key) ? key : fallbackKey;
+      if (!isReady(useKey)) return;
+      const im = IMGS[useKey];
       const h = 52;
       const w = Math.round(im.naturalWidth * (h / im.naturalHeight));
       const walkBob = p.moving ? Math.abs(Math.sin(timeSec * 12)) * 3.5 : 0;
@@ -443,35 +461,6 @@ window.ChillFarmer = window.ChillFarmer || {};
         ctx.fillRect(-10, -2, 20, 2);
       } else {
         ctx.drawImage(im, Math.round(-w / 2), -h, w, h);
-      }
-      // Authentic Japanese woven bamboo Sugegasa conical hat & layered straw Mino rain cape when raining outdoors!
-      if (raining) {
-        const topY = p.sitting ? -Math.round(h * 0.84) : -h;
-        // Layered straw Mino rain cape over shoulders
-        ctx.fillStyle = '#8a6835';
-        ctx.beginPath();
-        ctx.moveTo(-13, topY + 26); ctx.lineTo(13, topY + 26);
-        ctx.lineTo(15, topY + 38); ctx.lineTo(-15, topY + 38);
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#c49d56';
-        ctx.fillRect(-12, topY + 27, 24, 5);
-        ctx.fillStyle = '#a8813e';
-        for (let sx = -11; sx <= 9; sx += 4) ctx.fillRect(sx, topY + 32, 2, 6);
-        // Conical woven bamboo Sugegasa hat
-        ctx.fillStyle = '#5c4120';
-        ctx.beginPath();
-        ctx.moveTo(0, topY - 4); ctx.lineTo(-19, topY + 12); ctx.lineTo(19, topY + 12);
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#d4b168';
-        ctx.beginPath();
-        ctx.moveTo(0, topY - 2); ctx.lineTo(-16, topY + 11); ctx.lineTo(16, topY + 11);
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#e8cf8c';
-        ctx.beginPath();
-        ctx.moveTo(0, topY - 2); ctx.lineTo(-7, topY + 10); ctx.lineTo(5, topY + 10);
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#9e7a3a';
-        ctx.fillRect(-16, topY + 10, 32, 2);
       }
       ctx.restore();
 
@@ -617,21 +606,9 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       // Seasonal Tokonoma Alcove Display (on the painted tokonoma wooden shelf!)
       const tx = 22.8 * TILE, ty = 9.52 * TILE;
-      if (month.num === 3) {
-        // March Hina-matsuri 3-tier Crimson Hina Dolls Display (雛人形)!
-        ctx.fillStyle = '#9e2b25'; ctx.fillRect(tx - 11, ty - 9, 22, 9);
-        ctx.fillStyle = '#c43b33'; ctx.fillRect(tx - 10, ty - 8, 20, 3);
-        ctx.fillStyle = '#d9b54a'; ctx.fillRect(tx - 11, ty - 10, 22, 1.5);
-        // Emperor & Empress dolls on top tier
-        ctx.fillStyle = '#2c4266'; ctx.fillRect(tx - 7, ty - 14, 5, 5);
-        ctx.fillStyle = '#e05a78'; ctx.fillRect(tx + 2, ty - 14, 5, 5);
-        ctx.fillStyle = '#fae8d4';
-        ctx.beginPath(); ctx.arc(tx - 4.5, ty - 15.5, 2, 0, Math.PI * 2); ctx.arc(tx + 4.5, ty - 15.5, 2, 0, Math.PI * 2); ctx.fill();
-        // Three court ladies on lower tier
-        [-6, 0, 6].forEach((dx) => {
-          ctx.fillStyle = '#f2f0e6'; ctx.fillRect(tx + dx - 1.5, ty - 6, 3, 3);
-          ctx.fillStyle = '#fae8d4'; ctx.fillRect(tx + dx - 1, ty - 8, 2, 2);
-        });
+      if (month.num === 3 && isReady('prop_hina_dolls')) {
+        // March Hina-matsuri 3-tier Crimson Hina Dolls Display (16-bit PNG!)
+        this.drawSpriteBottom(ctx, 'prop_hina_dolls', tx, ty + 2, 34, true);
       } else if (month.season === 'spring') {
         ctx.fillStyle = '#5c3c26'; ctx.fillRect(tx - 6, ty - 5, 12, 6);
         ctx.fillStyle = '#734f32'; ctx.fillRect(tx - 5, ty - 4, 10, 4);
@@ -684,37 +661,23 @@ window.ChillFarmer = window.ChillFarmer || {};
         this.drawSpriteBottom(ctx, drKey, 19.6 * TILE, 13.75 * TILE, 40, true);
       }
 
-      // September Tsukimi Moon-Viewing Dango & Susuki Stand on the Engawa!
-      if (month.num === 9) {
-        const mx = 22.6 * TILE, my = 13.7 * TILE;
-        softShadow(ctx, mx, my + 2, 11, 4, 0.22);
-        ctx.fillStyle = '#472d1c'; ctx.fillRect(mx - 9, my - 7, 18, 9);
-        ctx.fillStyle = '#a67446'; ctx.fillRect(mx - 8, my - 6, 16, 4);
-        ctx.fillStyle = '#754d2b'; ctx.fillRect(mx - 6, my - 2, 12, 3);
-        ctx.fillStyle = '#fffdf5';
-        [-4, 0, 4].forEach((dx) => { ctx.beginPath(); ctx.arc(mx + dx, my - 8.5, 2.3, 0, Math.PI * 2); ctx.fill(); });
-        [-2, 2].forEach((dx) => { ctx.beginPath(); ctx.arc(mx + dx, my - 11.5, 2.2, 0, Math.PI * 2); ctx.fill(); });
-        ctx.beginPath(); ctx.arc(mx, my - 14.3, 2.1, 0, Math.PI * 2); ctx.fill();
+      // September Tsukimi Moon-Viewing Dango & Susuki Stand on the Engawa (16-bit PNG!)
+      if (month.num === 9 && isReady('prop_tsukimi_stand')) {
+        this.drawSpriteBottom(ctx, 'prop_tsukimi_stand', 22.6 * TILE, 13.78 * TILE, 34, true);
       }
 
-      // June Rainy-Season Teru-Teru Bozu (晴天娃娃) hanging from Engawa eave!
-      if (month.num === 6) {
+      // June Rainy-Season Teru-Teru Bozu (晴天娃娃) hanging from Engawa eave (16-bit PNG!)
+      if (month.num === 6 && isReady('prop_teruteru')) {
         const bx = 24.4 * TILE, by = 13.05 * TILE;
-        const sw = Math.sin(timeSec * 3.1) * 2;
-        ctx.strokeStyle = '#6e5642'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(bx, by - 4); ctx.lineTo(bx + sw * 0.4, by); ctx.stroke();
-        ctx.fillStyle = '#fbf8f0';
-        ctx.beginPath(); ctx.arc(bx + sw * 0.5, by + 3, 3.6, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(bx - 2.5 + sw * 0.5, by + 6);
-        ctx.lineTo(bx + 2.5 + sw * 0.5, by + 6);
-        ctx.lineTo(bx + 4.5 + sw, by + 13);
-        ctx.lineTo(bx - 4.5 + sw, by + 13);
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#c73e2e'; ctx.fillRect(bx - 2.5 + sw * 0.5, by + 5.5, 5, 1.5);
-        ctx.fillStyle = '#332820';
-        ctx.fillRect(bx - 1.5 + sw * 0.5, by + 2.2, 1, 1);
-        ctx.fillRect(bx + 0.8 + sw * 0.5, by + 2.2, 1, 1);
+        const sw = Math.sin(timeSec * 3.1) * 0.08;
+        ctx.save();
+        ctx.translate(Math.round(bx), Math.round(by - 2));
+        ctx.rotate(sw);
+        const im = IMGS.prop_teruteru;
+        const th = 22;
+        const tw = Math.round(im.naturalWidth * (th / im.naturalHeight));
+        ctx.drawImage(im, Math.round(-tw / 2), 0, tw, th);
+        ctx.restore();
       }
 
       // Refined Edo Glass Windchime (Furin) on East Engawa eave
@@ -789,25 +752,10 @@ window.ChillFarmer = window.ChillFarmer || {};
         ctx.drawImage(IMGS.prop_shimenawa, Math.round(x + w * 0.5 - 24), Math.round(y + h * 0.63), 48, 24);
       }
 
-      // January Twin New Year Kadomatsu (門松) flanking front doorway!
-      if (month.num === 1) {
+      // January Twin New Year Kadomatsu (門松) flanking front doorway (16-bit PNG!)
+      if (month.num === 1 && isReady('prop_kadomatsu')) {
         [x + w * 0.36, x + w * 0.64].forEach((kx) => {
-          const ky = y + h - 8;
-          ctx.fillStyle = '#3b2416'; ctx.fillRect(kx - 7, ky - 11, 14, 12);
-          ctx.fillStyle = '#c49d56'; ctx.fillRect(kx - 6, ky - 10, 12, 10);
-          ctx.fillStyle = '#5c4128'; ctx.fillRect(kx - 6, ky - 6, 12, 1.5);
-          // 3 diagonal-cut emerald bamboo stalks
-          ctx.fillStyle = '#4e9140';
-          ctx.fillRect(kx - 4, ky - 21, 3, 12);
-          ctx.fillRect(kx - 1, ky - 25, 3, 16);
-          ctx.fillRect(kx + 2, ky - 19, 3, 10);
-          ctx.fillStyle = '#c2e396';
-          ctx.fillRect(kx - 4, ky - 21, 3, 2);
-          ctx.fillRect(kx - 1, ky - 25, 3, 2);
-          ctx.fillRect(kx + 2, ky - 19, 3, 2);
-          // Pine needle tuft
-          ctx.fillStyle = '#2d6134';
-          ctx.beginPath(); ctx.ellipse(kx, ky - 11, 8, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+          this.drawSpriteBottom(ctx, 'prop_kadomatsu', kx, y + h - 4, 24, true);
         });
       }
 
@@ -851,57 +799,26 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     drawHanamiBlanket(ctx, cx, cy) {
-      // Crimson Japanese Hanami picnic cloth + lacquered bento box & tea cup under the riverside Sakura tree!
-      const bx = Math.round(cx + 52);
-      const by = Math.round(cy - 6);
-      ctx.save();
-      ctx.fillStyle = 'rgba(26, 32, 20, 0.22)';
-      ctx.fillRect(bx - 21, by - 13, 44, 28);
-      ctx.fillStyle = '#75231e';
-      ctx.fillRect(bx - 22, by - 14, 44, 28);
-      ctx.fillStyle = '#c43e35';
-      ctx.fillRect(bx - 20, by - 12, 40, 24);
-      ctx.strokeStyle = '#f2d9b1';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(bx - 18, by - 10, 36, 20);
-      // Lacquered Jubako bento box & Dango plate
-      ctx.fillStyle = '#332018'; ctx.fillRect(bx - 11, by - 6, 12, 11);
-      ctx.fillStyle = '#d4a34a'; ctx.fillRect(bx - 10, by - 5, 10, 9);
-      ctx.fillStyle = '#faf5e8'; ctx.fillRect(bx - 9, by - 4, 4, 4);
-      ctx.fillStyle = '#eb7254'; ctx.fillRect(bx - 4, by - 4, 3, 4);
-      ctx.fillStyle = '#6db356'; ctx.fillRect(bx - 9, by + 1, 8, 2);
-      // Three-color hanami dango on ceramic dish
-      ctx.fillStyle = '#f5efe0';
-      ctx.beginPath(); ctx.ellipse(bx + 9, by + 1, 7, 5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#f59eb8'; ctx.beginPath(); ctx.arc(bx + 6, by + 1, 2.1, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fffdf5'; ctx.beginPath(); ctx.arc(bx + 9, by + 1, 2.1, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#72b85c'; ctx.beginPath(); ctx.arc(bx + 12, by + 1, 2.1, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
+      // Unified 16-bit Japanese Hanami picnic blanket + lacquered bento box & dango under riverside Sakura!
+      const bx = Math.round(cx + 56);
+      const by = Math.round(cy + 14);
+      if (isReady('prop_hanami_blanket')) {
+        this.drawSpriteBottom(ctx, 'prop_hanami_blanket', bx, by, 68, true);
+      }
     },
 
     drawAutumnBonfire(ctx, cx, cy, timeSec) {
-      // Smoking October fallen-leaf bonfire (落葉焚き火) for roasting sweet potatoes!
-      softShadow(ctx, cx, cy + 8, 20, 8, 0.25);
-      // Mound of crimson/gold autumn leaves
-      ctx.fillStyle = '#6e3418';
-      ctx.beginPath(); ctx.ellipse(cx, cy + 3, 18, 10, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#b84c24';
-      ctx.beginPath(); ctx.ellipse(cx - 4, cy + 2, 11, 7, -0.2, 0, Math.PI * 2); ctx.ellipse(cx + 5, cy + 3, 10, 6, 0.2, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#d9882e';
-      ctx.beginPath(); ctx.ellipse(cx, cy, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
-      // Glowing embers & flickering flame tongue
-      const fl = Math.sin(timeSec * 12) * 2.5;
-      ctx.fillStyle = '#eb5424';
-      ctx.beginPath(); ctx.ellipse(cx, cy - 2, 6, 5 + fl * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffd24c';
-      ctx.beginPath(); ctx.ellipse(cx, cy - 1, 3.2, 3, 0, 0, Math.PI * 2); ctx.fill();
-      // Gentle rising autumn woodsmoke puffs
+      // Unified 16-bit October fallen-leaf bonfire (落葉焚き火) + rising woodsmoke puffs!
+      if (isReady('prop_bonfire')) {
+        this.drawSpriteBottom(ctx, 'prop_bonfire', cx, cy + 12, 54, true);
+      }
+      // Subtle animated ember shimmer & gentle rising autumn woodsmoke puffs
       for (let i = 0; i < 3; i++) {
         const p = (timeSec * 0.65 + i * 0.33) % 1;
         const sx = cx + Math.sin(timeSec * 2 + i * 2) * (3 + p * 7);
-        const sy = cy - 8 - p * 34;
-        ctx.fillStyle = `rgba(242, 238, 230, ${((1 - p) * 0.48).toFixed(2)})`;
-        ctx.beginPath(); ctx.arc(sx, sy, 4 + p * 7, 0, Math.PI * 2); ctx.fill();
+        const sy = cy - 10 - p * 34;
+        ctx.fillStyle = `rgba(242, 238, 230, ${((1 - p) * 0.44).toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(sx, sy, 3.5 + p * 6.5, 0, Math.PI * 2); ctx.fill();
       }
     },
 
@@ -915,19 +832,20 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     drawWaterReflections(ctx, month, state, timeSec) {
+      // Soft organic feathered water shimmer ellipses (ZERO boxy flat rectangles!)
       ctx.save();
-      ctx.globalAlpha = 0.2;
+      ctx.globalAlpha = 0.14;
       [
-        { x: 11 * TILE + 16, col: month.season === 'spring' ? '#f5a8c0' : month.season === 'autumn' ? '#cf6e30' : '#4a8a44' },
-        { x: 31 * TILE + 16, col: '#2e5e3a' }
+        { x: 11 * TILE + 16, col: month.season === 'spring' ? '#f5b3c8' : month.season === 'autumn' ? '#d98845' : '#579652' },
+        { x: 31 * TILE + 16, col: '#3a6e4a' }
       ].forEach((rt, idx) => {
-        const wob = Math.sin(timeSec * 3 + idx) * 3;
+        const wob = Math.sin(timeSec * 2.2 + idx) * 2.5;
         ctx.fillStyle = rt.col;
-        ctx.fillRect(rt.x - 28 + wob, 24.4 * TILE, 56, 10);
-        ctx.fillRect(rt.x - 20 - wob, 25.0 * TILE, 40, 8);
+        ctx.beginPath(); ctx.ellipse(rt.x + wob, 24.7 * TILE, 26, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(rt.x - wob * 0.8, 25.2 * TILE, 18, 4.2, 0, 0, Math.PI * 2); ctx.fill();
       });
       if (month.num === 9 && state.timeMinutes >= 960) {
-        ctx.globalAlpha = 0.55;
+        ctx.globalAlpha = 0.5;
         ctx.fillStyle = '#fff3b5';
         ctx.beginPath(); ctx.ellipse(14.5 * TILE, 25.6 * TILE, 16, 10, 0, 0, Math.PI * 2); ctx.fill();
       }
@@ -1029,45 +947,31 @@ window.ChillFarmer = window.ChillFarmer || {};
       if (b.fleeTimer > 0) return;
       const bx = b.x + Math.sin(timeSec * 3.4 + b.seed) * (b.flying ? 12 : 0.5);
       const by = b.y + Math.cos(timeSec * 4.2 + b.seed) * (b.flying ? 7 : 0.5);
-      const flap = Math.sin(timeSec * 18 + b.seed) > 0 ? 1 : 0;
-      if (b.itemId === 'bug_butterfly') {
-        ctx.fillStyle = 'rgba(255, 248, 212, 0.94)';
-        ctx.beginPath();
-        ctx.ellipse(bx - 2.5, by - 1, 3.2, flap ? 2.4 : 1.4, -0.3, 0, Math.PI * 2);
-        ctx.ellipse(bx + 2.5, by - 1, 3.2, flap ? 2.4 : 1.4, 0.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#473626';
-        ctx.fillRect(bx - 0.5, by - 2.5, 1.2, 4);
-      } else if (b.itemId === 'bug_dragonfly') {
-        ctx.fillStyle = 'rgba(235, 248, 255, 0.72)';
-        ctx.beginPath();
-        ctx.ellipse(bx, by - 3, 2, flap ? 4.5 : 3, 0, 0, Math.PI * 2);
-        ctx.ellipse(bx, by + 3, 2, flap ? 4.5 : 3, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#d44530';
-        ctx.fillRect(bx - 4, by - 1, 8, 2);
-      } else if (b.itemId === 'bug_kabuto') {
-        ctx.fillStyle = '#3b2012';
-        ctx.beginPath(); ctx.ellipse(bx, by, 3.8, 4.8, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#5c341d';
-        ctx.beginPath(); ctx.ellipse(bx - 0.6, by - 0.6, 2.2, 3, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#29150b';
-        ctx.fillRect(bx - 1, by - 7, 2, 3);
-      } else {
-        ctx.fillStyle = '#4f3a24';
-        ctx.beginPath(); ctx.ellipse(bx, by, 3, 4.5, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(220, 232, 210, 0.65)';
-        ctx.beginPath(); ctx.ellipse(bx, by + 1, 2.6, 3.8, 0, 0, Math.PI * 2); ctx.fill();
+      const key = b.itemId === 'bug_butterfly' ? 'bug_butterfly'
+        : b.itemId === 'bug_dragonfly' ? 'bug_dragonfly'
+        : b.itemId === 'bug_kabuto' ? 'bug_kabuto'
+        : 'bug_cicada';
+      if (isReady(key)) {
+        const im = IMGS[key];
+        const targetW = b.itemId === 'bug_dragonfly' ? 24 : b.itemId === 'bug_butterfly' ? 22 : 18;
+        const targetH = Math.round(im.naturalHeight * (targetW / im.naturalWidth));
+        const wingScaleX = b.flying ? (0.82 + Math.abs(Math.sin(timeSec * 14 + b.seed)) * 0.24) : 1;
+        if (b.flying) softShadow(ctx, bx, by + 11, 7, 3, 0.18);
+        ctx.save();
+        ctx.translate(Math.round(bx), Math.round(by));
+        ctx.scale(wingScaleX, 1);
+        ctx.drawImage(im, Math.round(-targetW / 2), Math.round(-targetH / 2), targetW, targetH);
+        ctx.restore();
       }
       // Stealth alert indicator when player approaches too quickly!
       if (b.alert > 0.35) {
         ctx.fillStyle = '#fff5d6';
-        ctx.beginPath(); ctx.arc(bx, by - 13, 6, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#b8372a'; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.beginPath(); ctx.arc(bx, by - 14, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#b8372a'; ctx.lineWidth = 1.5; ctx.stroke();
         ctx.fillStyle = '#b8372a';
-        ctx.font = 'bold 9px sans-serif';
+        ctx.font = 'bold 10px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('!', bx, by - 10);
+        ctx.fillText('!', bx, by - 10.5);
       }
     },
 
@@ -1095,94 +999,47 @@ window.ChillFarmer = window.ChillFarmer || {};
     drawFlagpole(ctx, x, y, month, state, timeSec) {
       const cx = x + 16;
       const by = y + 22;
-      // Only show full decorated mast when Koinobori/Tanabata is active OR render a carved mossy stone flagpole socket + cedar yard pole with traditional pennant cord!
-      softShadow(ctx, cx, by + 2, 13, 4.5, 0.24);
-      // Carved stone plinth socket matching stone_well masonry
-      ctx.fillStyle = '#47433c';
-      ctx.beginPath(); ctx.roundRect(cx - 10, by - 7, 20, 10, 3); ctx.fill();
-      ctx.fillStyle = '#857f73';
-      ctx.beginPath(); ctx.roundRect(cx - 9, by - 6, 18, 8, 2); ctx.fill();
-      ctx.fillStyle = '#a8a296';
-      ctx.fillRect(cx - 8, by - 5, 16, 2);
-      ctx.fillStyle = '#5a8745';
-      ctx.fillRect(cx - 8, by - 2, 5, 3);
-
-      // Tapered bamboo/cedar mast with joints
-      ctx.fillStyle = '#422c1b';
-      ctx.fillRect(cx - 3, by - 68, 6, 63);
-      ctx.fillStyle = '#8f653c';
-      ctx.fillRect(cx - 2, by - 67, 4, 61);
-      ctx.fillStyle = '#b88a56';
-      ctx.fillRect(cx - 1, by - 67, 1.5, 61);
-      // Rope tie & gilded finial orb (kagome-ball)
-      ctx.fillStyle = '#5c4128';
-      ctx.beginPath(); ctx.arc(cx, by - 71, 4.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#d9ae46';
-      ctx.beginPath(); ctx.arc(cx, by - 71, 3.3, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff0a8';
-      ctx.fillRect(cx - 1.5, by - 73, 2, 2);
-
-      const wv = Math.sin(timeSec * 4.5) * 3;
-      if (month.num === 5 && state.crafted.koinobori) {
-        // Layered fluttering carp streamers (Black Magoi, Red Higoi, Blue Kogoi!)
-        const carps = [
-          { dy: -60, len: 28, h: 9, col: '#2c4c70', belly: '#d6e0eb', eye: '#fff', phase: 0.4 },
-          { dy: -48, len: 24, h: 8, col: '#c94132', belly: '#f7d8cc', eye: '#fff', phase: 0.7 },
-          { dy: -37, len: 19, h: 7, col: '#4a8f4c', belly: '#d8f0d4', eye: '#fff', phase: 1.0 }
-        ];
-        carps.forEach((cp) => {
-          const sy = by + cp.dy + wv * cp.phase;
-          ctx.fillStyle = '#3b2418';
-          ctx.beginPath();
-          ctx.ellipse(cx + 3 + cp.len * 0.45, sy, cp.len * 0.5, cp.h * 0.58, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = cp.col;
-          ctx.beginPath();
-          ctx.ellipse(cx + 3 + cp.len * 0.45, sy, cp.len * 0.46, cp.h * 0.46, 0, 0, Math.PI * 2);
-          ctx.fill();
-          // Forked tail fin
-          ctx.beginPath();
-          ctx.moveTo(cx + 2 + cp.len * 0.85, sy);
-          ctx.lineTo(cx + 5 + cp.len, sy - cp.h * 0.55 + wv * 0.3);
-          ctx.lineTo(cx + 5 + cp.len, sy + cp.h * 0.55 + wv * 0.3);
-          ctx.closePath(); ctx.fill();
-          // Eye
-          ctx.fillStyle = cp.eye;
-          ctx.beginPath(); ctx.arc(cx + 7, sy - 1, 1.8, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#1f1a16';
-          ctx.fillRect(cx + 6.5, sy - 1.5, 1.2, 1.2);
-        });
-      } else if (month.num === 7 && state.crafted.tanabata) {
-        // Lush Tanabata bamboo boughs + pastel fluttering tanzaku wish strips
-        ctx.fillStyle = '#3c7a38';
-        ctx.beginPath();
-        ctx.ellipse(cx - 7, by - 50, 9, 4.5, -0.4, 0, Math.PI * 2);
-        ctx.ellipse(cx + 9, by - 54, 10, 4.5, 0.35, 0, Math.PI * 2);
-        ctx.ellipse(cx + 2, by - 61, 8, 4, 0, 0, Math.PI * 2);
-        ctx.fill();
-        const strips = [
-          { dx: -11, dy: -47, col: '#f27999', p: 0.4 },
-          { dx: -3, dy: -44, col: '#69bfe8', p: -0.3 },
-          { dx: 6, dy: -48, col: '#f5d45e', p: 0.5 },
-          { dx: 13, dy: -50, col: '#8ad47b', p: -0.4 }
-        ];
-        strips.forEach((st) => {
-          ctx.fillStyle = '#473626';
-          ctx.fillRect(cx + st.dx - 0.5, by + st.dy - 0.5, 5, 11);
-          ctx.fillStyle = st.col;
-          ctx.fillRect(cx + st.dx + wv * st.p * 0.35, by + st.dy, 4, 10);
-        });
-      } else {
-        // Subtle traditional cotton wind-streamer tassel so the courtyard mast looks intentional year-round!
-        ctx.strokeStyle = '#dfd4be';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(cx + 2, by - 64);
-        ctx.quadraticCurveTo(cx + 7 + wv * 0.5, by - 54, cx + 4 + wv * 0.7, by - 44);
-        ctx.stroke();
-        ctx.fillStyle = '#b84232';
-        ctx.fillRect(cx + 2 + wv * 0.65, by - 45, 4, 5);
+      const sway = Math.sin(timeSec * 2.4) * 0.025;
+      if (month.num === 5 && state.crafted.koinobori && isReady('prop_koinobori')) {
+        softShadow(ctx, cx, by + 2, 16, 5, 0.24);
+        ctx.save();
+        ctx.translate(Math.round(cx), Math.round(by));
+        ctx.rotate(sway);
+        const im = IMGS.prop_koinobori;
+        const h = 98;
+        const w = Math.round(im.naturalWidth * (h / im.naturalHeight));
+        ctx.drawImage(im, Math.round(-w * 0.22), -h, w, h);
+        ctx.restore();
+        return;
       }
+      if (month.num === 7 && state.crafted.tanabata && isReady('prop_tanabata')) {
+        softShadow(ctx, cx, by + 2, 18, 5.5, 0.24);
+        ctx.save();
+        ctx.translate(Math.round(cx), Math.round(by));
+        ctx.rotate(sway);
+        const im = IMGS.prop_tanabata;
+        const h = 84;
+        const w = Math.round(im.naturalWidth * (h / im.naturalHeight));
+        ctx.drawImage(im, Math.round(-w / 2), -h, w, h);
+        ctx.restore();
+        return;
+      }
+      // Subtle carved mossy stone socket + cedar flagpole in off-festival months
+      softShadow(ctx, cx, by + 2, 12, 4, 0.24);
+      ctx.fillStyle = '#3b281c';
+      ctx.beginPath(); ctx.roundRect(cx - 9, by - 7, 18, 9, 3); ctx.fill();
+      ctx.fillStyle = '#857f73';
+      ctx.beginPath(); ctx.roundRect(cx - 8, by - 6, 16, 7, 2); ctx.fill();
+      ctx.fillStyle = '#3b281c';
+      ctx.fillRect(cx - 3, by - 64, 6, 59);
+      ctx.fillStyle = '#8f653c';
+      ctx.fillRect(cx - 2, by - 63, 4, 57);
+      ctx.fillStyle = '#b88a56';
+      ctx.fillRect(cx - 1, by - 63, 1.5, 57);
+      ctx.fillStyle = '#3b281c';
+      ctx.beginPath(); ctx.arc(cx, by - 67, 4.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#d9ae46';
+      ctx.beginPath(); ctx.arc(cx, by - 67, 3, 0, Math.PI * 2); ctx.fill();
     },
 
     drawFestivalLanternStrings(ctx, timeSec) {
