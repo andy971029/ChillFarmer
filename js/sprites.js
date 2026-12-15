@@ -3,7 +3,7 @@ window.ChillFarmer = window.ChillFarmer || {};
 (function (CF) {
   const TILE = CF.TILE;
 
-  // High-craft generated PNG asset bank (all clean RGBA with zero magenta halos!)
+  // Complete unified 16-bit PNG sprite bank (buildings, trees, characters, pets, bridge, pier, pond & props!)
   const ASSET_URLS = {
     kominka_repaired: 'assets/kominka_repaired.png',
     kominka_broken: 'assets/kominka_broken.png',
@@ -21,7 +21,50 @@ window.ChillFarmer = window.ChillFarmer || {};
     tree_maple_spring: 'assets/tree_maple_spring.png',
     tree_maple_autumn: 'assets/tree_maple_autumn.png',
     tree_maple_winter: 'assets/tree_maple_winter.png',
-    tree_bamboo: 'assets/tree_bamboo.png'
+    tree_bamboo: 'assets/tree_bamboo.png',
+    // Baked 16-bit characters & pets
+    char_player_down_0: 'assets/char_player_down_0.png',
+    char_player_down_1: 'assets/char_player_down_1.png',
+    char_player_down_3: 'assets/char_player_down_3.png',
+    char_player_up_0: 'assets/char_player_up_0.png',
+    char_player_up_1: 'assets/char_player_up_1.png',
+    char_player_up_3: 'assets/char_player_up_3.png',
+    char_player_left_0: 'assets/char_player_left_0.png',
+    char_player_left_1: 'assets/char_player_left_1.png',
+    char_player_left_3: 'assets/char_player_left_3.png',
+    char_player_right_0: 'assets/char_player_right_0.png',
+    char_player_right_1: 'assets/char_player_right_1.png',
+    char_player_right_3: 'assets/char_player_right_3.png',
+    char_player_rain_down: 'assets/char_player_rain_down.png',
+    char_player_rain_up: 'assets/char_player_rain_up.png',
+    char_player_rain_left: 'assets/char_player_rain_left.png',
+    char_player_rain_right: 'assets/char_player_rain_right.png',
+    char_village_head: 'assets/char_village_head.png',
+    char_old_lady: 'assets/char_old_lady.png',
+    char_peddler: 'assets/char_peddler.png',
+    pet_shiba_r: 'assets/pet_shiba_r.png',
+    pet_shiba_l: 'assets/pet_shiba_l.png',
+    pet_shiba_stray: 'assets/pet_shiba_stray.png',
+    pet_cat: 'assets/pet_cat.png',
+    // Architectural & Garden Props
+    bridge_repaired: 'assets/bridge_repaired.png',
+    bridge_broken: 'assets/bridge_broken.png',
+    fishing_pier: 'assets/fishing_pier.png',
+    pond_restored: 'assets/pond_restored.png',
+    pond_dry: 'assets/pond_dry.png',
+    prop_lantern_lit: 'assets/prop_lantern_lit.png',
+    prop_lantern_off: 'assets/prop_lantern_off.png',
+    prop_signpost: 'assets/prop_signpost.png',
+    prop_hydrangea_bloom: 'assets/prop_hydrangea_bloom.png',
+    prop_hydrangea_leaf: 'assets/prop_hydrangea_leaf.png',
+    prop_doghouse: 'assets/prop_doghouse.png',
+    prop_box: 'assets/prop_box.png',
+    prop_grass_green: 'assets/prop_grass_green.png',
+    prop_grass_autumn: 'assets/prop_grass_autumn.png',
+    prop_log: 'assets/prop_log.png',
+    prop_rock: 'assets/prop_rock.png',
+    prop_festival_stall: 'assets/prop_festival_stall.png',
+    prop_bench: 'assets/prop_bench.png'
   };
 
   const IMGS = {};
@@ -31,7 +74,7 @@ window.ChillFarmer = window.ChillFarmer || {};
   Object.entries(ASSET_URLS).forEach(([key, url]) => {
     const im = new Image();
     im.onload = () => { loadedCount++; };
-    im.src = url + '?v=5';
+    im.src = url + '?v=7';
     IMGS[key] = im;
   });
 
@@ -53,157 +96,137 @@ window.ChillFarmer = window.ChillFarmer || {};
   }
 
   const Renderer = {
-    getLoadProgress() {
-      return loadedCount / totalAssets;
-    },
+    getLoadProgress() { return loadedCount / totalAssets; },
 
     drawWorld(ctx, state, camX, camY, viewW, viewH, zoom, timeSec) {
       const month = CF.MONTHS[state.monthIndex];
       const world = CF.World;
 
-      // 1. Painterly Terrain Layer (grass, autotiled paths, Ishigaki walls, sparkling river, bridge, pond)
+      // 1. Painterly Seamless Terrain (meadow, organic paths, stone plaza, river, cedar-framed farm loam)
       CF.Terrain.drawTerrainLayer(ctx, state, camX, camY, viewW, viewH, zoom, timeSec);
 
-      // 2. River Reflections (soft shimmering reflections of riverside sakura trees & bridge!)
+      // 2. River Reflections + Full 16-bit Bridge, Fishing Pier, & Organic Stone Koi Pond PNGs!
       this.drawWaterReflections(ctx, month, state, timeSec);
+      this.drawRiverStructures(ctx, state);
+      this.drawKoiPondLayer(ctx, state, timeSec);
 
-      // 3. Farm Fence & Tilled/Watered Farm Plots
-      this.drawFarmFence(ctx);
+      // 3. Tilled Soil Furrows & Hand-Shaded Crops
       this.drawFarmPlots(ctx, state, timeSec);
 
-      // 4. Kominka Cutaway Interior (ALWAYS drawn under the fading roof!)
+      // 4. Kominka Cutaway Interior (revealed seamlessly under fading roof!)
       this.drawKominkaInteriorLayer(ctx, state, month, timeSec);
 
-      // 5. Pond Koi fish
-      if (state.restorations.restore_pond) {
-        this.drawPondKoi(ctx, state, timeSec);
-      }
-
-      // 6. Depth-sorted world objects (high-res generated sprites + expressive animated characters!)
+      // 5. Depth-sorted entities, props, buildings, trees, characters & pets
       const drawables = [];
 
-      // Overgrown Tall Grass / Weeds (rich multi-blade shaded tufts!)
+      // Tall Grass (16-bit shaded PNG)
       state.weeds.forEach((w) => {
         if (!w.cleared) {
           drawables.push({
-            y: (w.y + 0.8) * TILE,
-            draw: () => this.drawTallGrass(ctx, w.x * TILE, w.y * TILE, month, timeSec)
+            y: (w.y + 0.85) * TILE,
+            draw: () => this.drawSpriteBottom(ctx, month.season === 'autumn' ? 'prop_grass_autumn' : 'prop_grass_green', (w.x + 0.5) * TILE, (w.y + 0.92) * TILE, 34, true)
           });
         }
       });
 
-      // Resource Nodes (Cedar Logs / Mossy Boulders / Green Bamboo)
+      // Cedar Logs, Mossy Rocks, Harvestable Bamboo
       state.logs.forEach((l) => {
         if (!l.chopped) {
           drawables.push({
             y: (l.y + 0.82) * TILE,
-            draw: () => this.drawResourceNode(ctx, l.x * TILE, l.y * TILE, l.kind)
+            draw: () => {
+              const cx = (l.x + 0.5) * TILE, by = (l.y + 0.9) * TILE;
+              if (l.kind === 'wood') this.drawSpriteBottom(ctx, 'prop_log', cx, by, 40, true);
+              else if (l.kind === 'stone') this.drawSpriteBottom(ctx, 'prop_rock', cx, by, 38, true);
+              else this.drawSpriteBottom(ctx, 'tree_bamboo', cx, by, 48, true);
+            }
           });
         }
       });
 
       // Seasonal Forageables
       state.forage.forEach((f) => {
-        if (!f.picked) {
-          drawables.push({
-            y: (f.y + 0.8) * TILE,
-            draw: () => this.drawForage(ctx, f.x * TILE, f.y * TILE, f.itemId, timeSec)
-          });
-        }
+        if (!f.picked) drawables.push({ y: (f.y + 0.8) * TILE, draw: () => this.drawForage(ctx, f.x * TILE, f.y * TILE, f.itemId, timeSec) });
       });
 
       // Catchable Bugs & Photographable Wildlife
-      state.bugs.forEach((b) => {
-        if (!b.caught) drawables.push({ y: b.y + 12, draw: () => this.drawBug(ctx, b, timeSec) });
-      });
-      state.wildlife.forEach((w) => {
-        if (w.visible) drawables.push({ y: w.y + 12, draw: () => this.drawWildlife(ctx, w, timeSec) });
-      });
+      state.bugs.forEach((b) => { if (!b.caught) drawables.push({ y: b.y + 12, draw: () => this.drawBug(ctx, b, timeSec) }); });
+      state.wildlife.forEach((w) => { if (w.visible) drawables.push({ y: w.y + 12, draw: () => this.drawWildlife(ctx, w, timeSec) }); });
 
-      // Hydrangea Bush
+      // Hydrangea Bush (16-bit PNG)
+      const hydKey = (month.num === 6 || month.num === 7) ? 'prop_hydrangea_bloom' : 'prop_hydrangea_leaf';
       drawables.push({
         y: (world.stations.hydrangea.y + 0.8) * TILE,
-        draw: () => this.drawHydrangea(ctx, world.stations.hydrangea.x * TILE, world.stations.hydrangea.y * TILE, month)
+        draw: () => this.drawSpriteBottom(ctx, hydKey, (world.stations.hydrangea.x + 0.5) * TILE, (world.stations.hydrangea.y + 0.95) * TILE, 50, true)
       });
 
-      // Cardboard Box (before adoption) & Cedar Doghouse (after crafted)
+      // Cardboard Box (before Shiba adopted) & Cedar Doghouse (after crafted)
       if (!state.dog.adopted) {
-        drawables.push({ y: 15.8 * TILE, draw: () => this.drawCardboardBox(ctx, 14.2 * TILE, 15.1 * TILE) });
+        drawables.push({ y: 15.8 * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_box', 14.6 * TILE, 16.0 * TILE, 36, true) });
       }
       if (state.crafted.doghouse) {
-        drawables.push({ y: 15.4 * TILE, draw: () => this.drawDoghouse(ctx, 13.5 * TILE, 14.3 * TILE) });
+        drawables.push({ y: 15.5 * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_doghouse', 14.2 * TILE, 15.6 * TILE, 54, true) });
       }
 
-      // Shishi-odoshi bamboo fountain
+      // Shishi-odoshi bamboo fountain & Seasonal Flagpole
       if (state.crafted.shishi_odoshi) {
         drawables.push({ y: 17.8 * TILE, draw: () => this.drawShishiOdoshi(ctx, 28.4 * TILE, 17.0 * TILE, timeSec) });
       }
-
-      // Seasonal Flagpole (May Koinobori / July Tanabata)
       drawables.push({
         y: (world.stations.flagpole.y + 0.8) * TILE,
         draw: () => this.drawFlagpole(ctx, world.stations.flagpole.x * TILE, world.stations.flagpole.y * TILE, month, state, timeSec)
       });
 
-      // Stone Lanterns
+      // Stone Lanterns (16-bit mossy carved pagoda lantern PNG!)
+      const isNight = state.timeMinutes >= 1000 || state.timeMinutes < 380;
+      const lnKey = (state.upgrades.lanterns || isNight) ? 'prop_lantern_lit' : 'prop_lantern_off';
       world.lanterns.forEach((ln) => {
-        drawables.push({ y: (ln.y + 0.8) * TILE, draw: () => this.drawStoneLantern(ctx, ln.x * TILE, ln.y * TILE, state, timeSec) });
+        drawables.push({
+          y: (ln.y + 0.8) * TILE,
+          draw: () => this.drawSpriteBottom(ctx, lnKey, (ln.x + 0.5) * TILE, (ln.y + 0.9) * TILE, 34, true)
+        });
       });
 
-      // Wooden Signposts
+      // Wooden Signposts (16-bit pitched-cap signpost PNG!)
       [{ x: 10.6, y: 14.4 }, { x: 32.5, y: 14.4 }, { x: 22.0, y: 22.2 }, { x: 25.6, y: 31.4 }].forEach((sg) => {
-        drawables.push({ y: (sg.y + 0.7) * TILE, draw: () => this.drawSignpost(ctx, sg.x * TILE, sg.y * TILE) });
+        drawables.push({
+          y: (sg.y + 0.7) * TILE,
+          draw: () => this.drawSpriteBottom(ctx, 'prop_signpost', (sg.x + 0.5) * TILE, (sg.y + 0.85) * TILE, 34, true)
+        });
       });
 
-      // Benches
-      drawables.push({ y: (world.stations.bench.y + 0.6) * TILE, draw: () => this.drawBench(ctx, world.stations.bench.x * TILE, world.stations.bench.y * TILE) });
-      drawables.push({ y: (world.stations.festivalBench.y + 0.6) * TILE, draw: () => this.drawBench(ctx, world.stations.festivalBench.x * TILE, world.stations.festivalBench.y * TILE) });
+      // Benches (16-bit cedar bench PNG!)
+      drawables.push({ y: (world.stations.bench.y + 0.6) * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_bench', (world.stations.bench.x + 0.5) * TILE, (world.stations.bench.y + 0.75) * TILE, 50, true) });
+      drawables.push({ y: (world.stations.festivalBench.y + 0.6) * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_bench', (world.stations.festivalBench.x + 0.5) * TILE, (world.stations.festivalBench.y + 0.75) * TILE, 50, true) });
 
-      // HERO SPRITE: Stone Well (stone_well.png)
+      // Stone Well (stone_well.png)
       drawables.push({
         y: (world.stations.well.y + 0.75) * TILE,
         draw: () => this.drawWellSprite(ctx, world.stations.well.x * TILE, world.stations.well.y * TILE, state.restorations.repair_well)
       });
 
-      // HERO SPRITES: Inari Shrine, Twin Torii Gates, Temple Bell Tower
-      drawables.push({
-        y: 6.4 * TILE,
-        draw: () => this.drawHeroCentered(ctx, 'shrine_inari', 6.8 * TILE, 6.4 * TILE, 176, true)
-      });
+      // Inari Shrine, Twin Torii Gates, Temple Bell Tower
+      drawables.push({ y: 6.4 * TILE, draw: () => this.drawSpriteBottom(ctx, 'shrine_inari', 6.8 * TILE, 6.4 * TILE, 176, true) });
       drawables.push({
         y: 6.6 * TILE,
-        draw: () => this.drawBellTowerSprite(ctx, 12.2 * TILE, 6.6 * TILE, state.bellSwing)
+        draw: () => {
+          const off = state.bellSwing > 0 ? Math.sin(state.bellSwing * 18) * 1.8 : 0;
+          this.drawSpriteBottom(ctx, 'bell_tower', 12.2 * TILE + off, 6.6 * TILE, 138, true);
+        }
       });
-      drawables.push({
-        y: 12.9 * TILE,
-        draw: () => this.drawHeroCentered(ctx, 'torii_gate', 8.5 * TILE, 13.0 * TILE, 134, false)
-      });
-      drawables.push({
-        y: 9.3 * TILE,
-        draw: () => this.drawHeroCentered(ctx, 'torii_gate', 8.5 * TILE, 9.4 * TILE, 134, false)
-      });
+      drawables.push({ y: 12.9 * TILE, draw: () => this.drawSpriteBottom(ctx, 'torii_gate', 8.5 * TILE, 13.0 * TILE, 134, false) });
+      drawables.push({ y: 9.3 * TILE, draw: () => this.drawSpriteBottom(ctx, 'torii_gate', 8.5 * TILE, 9.4 * TILE, 134, false) });
 
-      // HERO SPRITE: Showa Dagashiya General Store (dagashiya.png) — cleanly south of riverbank!
-      drawables.push({
-        y: 32.3 * TILE,
-        draw: () => this.drawHeroCentered(ctx, 'dagashiya', 17.5 * TILE, 32.3 * TILE, 224, true)
-      });
+      // South Aoba Village: Showa Dagashiya & Village Head House
+      drawables.push({ y: 32.3 * TILE, draw: () => this.drawSpriteBottom(ctx, 'dagashiya', 17.5 * TILE, 32.3 * TILE, 224, true) });
+      drawables.push({ y: 32.3 * TILE, draw: () => this.drawSpriteBottom(ctx, 'village_house', 30.5 * TILE, 32.3 * TILE, 218, true) });
 
-      // HERO SPRITE: Village Head House (village_house.png matching 16-bit craft!)
-      drawables.push({
-        y: 32.3 * TILE,
-        draw: () => this.drawHeroCentered(ctx, 'village_house', 30.5 * TILE, 32.3 * TILE, 218, true)
-      });
-
-      // August Festival Yatai Stall
+      // August Festival Yatai Stall (16-bit PNG!)
       if (month.num === 8) {
-        drawables.push({
-          y: 31.5 * TILE,
-          draw: () => this.drawFestivalStall(ctx, 37.5 * TILE, 29.2 * TILE, timeSec)
-        });
+        drawables.push({ y: 31.8 * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_festival_stall', 39.5 * TILE, 32.0 * TILE, 132, true) });
       }
 
-      // HERO SPRITES: Seasonal Sakura, Maple, Bamboo & Evergreen Pine Trees!
+      // Trees & Bamboo
       world.trees.forEach((tr) => {
         drawables.push({
           y: (tr.y + 0.9) * TILE,
@@ -211,65 +234,152 @@ window.ChillFarmer = window.ChillFarmer || {};
         });
       });
 
-      // NPCs (Village Head, Dagashiya Old Lady, Traveling Peddler)
-      const vhPos = state.storyStep < 2 ? { x: 20 * TILE + 16, y: 15.6 * TILE } : { x: 30.5 * TILE, y: 31.8 * TILE };
+      // NPCs (Baked 16-bit shaded sprites!)
+      const vhPos = state.storyStep < 2 ? { x: 20 * TILE + 16, y: 15.6 * TILE } : { x: world.stations.villageHead.x * TILE, y: world.stations.villageHead.y * TILE };
+      drawables.push({ y: vhPos.y + 6, draw: () => this.drawNPC(ctx, 'char_village_head', vhPos.x, vhPos.y, timeSec, 0) });
+      drawables.push({ y: world.stations.dagashiya.y * TILE + 6, draw: () => this.drawNPC(ctx, 'char_old_lady', world.stations.dagashiya.x * TILE, world.stations.dagashiya.y * TILE, timeSec, 1) });
+      drawables.push({ y: world.stations.peddler.y * TILE + 6, draw: () => this.drawNPC(ctx, 'char_peddler', world.stations.peddler.x * TILE, world.stations.peddler.y * TILE, timeSec, 2) });
+
+      // Pets (Baked 16-bit Shiba Inu & Calico Cat!)
       drawables.push({
-        y: vhPos.y + 8,
-        draw: () => this.drawCharacter(ctx, vhPos.x, vhPos.y, 'down', false, timeSec, 'village_head', null, false)
+        y: state.dog.y + 6,
+        draw: () => {
+          const key = !state.dog.adopted ? 'pet_shiba_stray' : (state.dog.facing >= 0 ? 'pet_shiba_r' : 'pet_shiba_l');
+          const hop = state.dog.adopted ? Math.abs(Math.sin(timeSec * 5)) * 1.4 : 0;
+          this.drawSpriteBottom(ctx, key, state.dog.x, state.dog.y + 6 - hop, 36, true);
+        }
       });
       drawables.push({
-        y: world.stations.dagashiya.y * TILE + 8,
-        draw: () => this.drawCharacter(ctx, world.stations.dagashiya.x * TILE, world.stations.dagashiya.y * TILE, 'down', false, timeSec, 'old_lady', null, false)
-      });
-      drawables.push({
-        y: world.stations.peddler.y * TILE + 8,
-        draw: () => this.drawCharacter(ctx, world.stations.peddler.x * TILE, world.stations.peddler.y * TILE, 'down', false, timeSec, 'peddler', null, false)
+        y: state.cat.y + 6,
+        draw: () => this.drawSpriteBottom(ctx, 'pet_cat', state.cat.x, state.cat.y + 6, 32, true)
       });
 
-      // Pets: Shiba Inu ("小豆") & Calico Cat ("小花")
-      drawables.push({ y: state.dog.y + 8, draw: () => this.drawShiba(ctx, state.dog, timeSec) });
-      drawables.push({ y: state.cat.y + 8, draw: () => this.drawCalicoCat(ctx, state.cat, timeSec) });
-
-      // Player Character (with real animated held tools & straw rain cape in rain!)
+      // Player (Baked 16-bit 4-dir walk frames + rain cape + animated visible tools!)
       const rainingOut = state.weather === 'rain' && state.roofAlpha > 0.5;
       drawables.push({
-        y: state.player.y + 8,
-        draw: () => this.drawCharacter(ctx, state.player.x, state.player.y, state.player.dir, state.player.moving, timeSec, 'player', state.activeChore, rainingOut, state.player.sitting, state.fishing && state.fishing.active)
+        y: state.player.y + 6,
+        draw: () => this.drawPlayerSprite(ctx, state.player, state.activeChore, rainingOut, state.fishing && state.fishing.active, timeSec)
       });
 
       drawables.sort((a, b) => a.y - b.y);
       for (let i = 0; i < drawables.length; i++) drawables[i].draw();
 
-      // 7. HERO SPRITE: Kominka Exterior Roof (kominka_broken.png / kominka_repaired.png) smoothly fading when inside!
+      // 6. Kominka Exterior Roof Overlay (fades smoothly on enter!)
       this.drawKominkaExteriorOverlay(ctx, state, month, timeSec);
 
-      // 8. August Festival hanging overhead paper lanterns
+      // 7. August Festival hanging paper lanterns
       if (month.num === 8) this.drawFestivalLanternStrings(ctx, timeSec);
 
-      // 9. Fishing line & bobber
-      if (state.fishing && state.fishing.active) {
-        this.drawFishingLine(ctx, state.player, state.fishing, timeSec);
-      }
+      // 8. Fishing line & bobber
+      if (state.fishing && state.fishing.active) this.drawFishingLine(ctx, state.player, state.fishing, timeSec);
 
-      // 10. Subtle tile target cursor & active chore progress ring in world space!
+      // 9. Target tile highlight & active chore progress ring
       if (state.activeTarget && state.activeTarget.tileX !== undefined && !state.activeChore) {
         const tx = state.activeTarget.tileX * TILE;
         const ty = state.activeTarget.tileY * TILE;
-        ctx.strokeStyle = 'rgba(255, 248, 210, 0.85)';
+        ctx.strokeStyle = 'rgba(255, 248, 210, 0.82)';
         ctx.lineWidth = 2;
         ctx.strokeRect(tx + 1, ty + 1, TILE - 2, TILE - 2);
       }
       if (state.activeChore) {
-        this.drawChoreProgressRing(ctx, state.player.x, state.player.y - 46, state.activeChore.progress);
+        this.drawChoreProgressRing(ctx, state.player.x, state.player.y - 48, state.activeChore.progress);
       }
     },
 
-    drawHeroCentered(ctx, key, cx, bottomY, targetW, shadow = true) {
+    drawSpriteBottom(ctx, key, cx, bottomY, targetW, shadow = true) {
       if (!isReady(key)) return;
       const im = IMGS[key];
       const targetH = Math.round(im.naturalHeight * (targetW / im.naturalWidth));
-      if (shadow) softShadow(ctx, cx, bottomY - 4, targetW * 0.44, 14, 0.24);
+      if (shadow) softShadow(ctx, cx, bottomY - 3, targetW * 0.38, Math.max(4, Math.min(14, targetW * 0.11)), 0.23);
       ctx.drawImage(im, Math.round(cx - targetW / 2), Math.round(bottomY - targetH), targetW, targetH);
+    },
+
+    drawRiverStructures(ctx, state) {
+      // Full 16-bit wooden fishing pier (x: 16..18, y: 23..26)
+      if (isReady('fishing_pier')) {
+        ctx.drawImage(IMGS.fishing_pier, Math.round(16 * TILE - 6), Math.round(23 * TILE - 2), 76, 102);
+      }
+      // Full 16-bit cedar footbridge with Giboshi brass caps (x: 23..25, y: 23..29)
+      const bKey = state.restorations.repair_bridge ? 'bridge_repaired' : 'bridge_broken';
+      if (isReady(bKey)) {
+        // Soft water reflection shadow under bridge
+        ctx.fillStyle = 'rgba(20, 44, 58, 0.24)';
+        ctx.fillRect(23 * TILE - 6, 24.4 * TILE, 80, 122);
+        ctx.drawImage(IMGS[bKey], Math.round(23 * TILE - 10), Math.round(23 * TILE - 4), 84, 198);
+      }
+    },
+
+    drawKoiPondLayer(ctx, state, timeSec) {
+      const key = state.restorations.restore_pond ? 'pond_restored' : 'pond_dry';
+      const px0 = CF.POND_RECT.x1 * TILE - 6;
+      const py0 = CF.POND_RECT.y1 * TILE - 3;
+      if (isReady(key)) {
+        ctx.drawImage(IMGS[key], px0, py0, 172, 134);
+      }
+      if (state.restorations.restore_pond) {
+        const list = state.pondKoi && state.pondKoi.length ? state.pondKoi : [{ color: '#e64732', size: 1 }];
+        const cx0 = px0 + 86;
+        const cy0 = py0 + 68;
+        list.forEach((k, i) => {
+          const ang = timeSec * (0.7 + i * 0.14) + i * 2.1;
+          const cx = cx0 + Math.sin(ang) * 38;
+          const cy = cy0 + Math.cos(ang * 1.2) * 20;
+          const w = 8 + Math.min(5, k.size * 2);
+          const h = 4 + (k.size >= 2 ? 2 : 0);
+          px(ctx, cx, cy, w, h, k.color);
+          px(ctx, cx + 2, cy, Math.max(3, w / 3), h, '#ffffff');
+        });
+      }
+    },
+
+    drawNPC(ctx, key, cx, cy, timeSec, phase) {
+      const breathe = Math.sin(timeSec * 2.5 + phase) > 0.4 ? -1 : 0;
+      this.drawSpriteBottom(ctx, key, cx, cy + 7 + breathe, 36, true);
+    },
+
+    drawPlayerSprite(ctx, p, activeChore, raining, fishing, timeSec) {
+      let key;
+      if (raining) {
+        key = `char_player_rain_${p.dir}`;
+      } else {
+        let frame = 0;
+        if (p.moving) {
+          const cycle = Math.floor(timeSec * 8) % 4;
+          frame = cycle === 1 ? 1 : cycle === 3 ? 3 : 0;
+        }
+        key = `char_player_${p.dir}_${frame}`;
+      }
+      const sitOff = p.sitting ? 3 : 0;
+      this.drawSpriteBottom(ctx, key, p.x, p.y + 7 + sitOff, 36, true);
+
+      // Animated Held Tool during Chores!
+      if (activeChore) {
+        const swing = Math.sin(timeSec * 16);
+        const tx = p.dir === 'left' ? p.x - 16 : p.dir === 'right' ? p.x + 12 : p.x + 10;
+        const ty = p.dir === 'up' ? p.y - 22 : p.y - 12;
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(swing * 0.78);
+        const tool = activeChore.tool || 'hand';
+        if (tool === 'sickle') {
+          px(ctx, -2, -2, 4, 11, '#7d4e28');
+          px(ctx, -2, -11, 13, 4, '#dce6ed');
+          px(ctx, 7, -13, 4, 7, '#f2f9fc');
+        } else if (tool === 'broom') {
+          px(ctx, -1, -13, 3, 19, '#7d4e28');
+          px(ctx, -6, 4, 13, 9, '#d9b25f');
+        } else if (tool === 'hammer' || tool === 'axe' || tool === 'hoe') {
+          px(ctx, -1, -4, 3, 15, '#7d4e28');
+          px(ctx, -7, -11, 14, 7, '#5e6b75');
+          px(ctx, -6, -10, 12, 3, '#b5c2cc');
+        } else if (tool === 'watering_can') {
+          px(ctx, -6, -4, 12, 9, '#4c8bab');
+          px(ctx, 6, -6, 6, 3, '#7ac0e0');
+        }
+        ctx.restore();
+      } else if (fishing) {
+        px(ctx, p.x + 8, p.y - 22, 3, 24, '#7d532d');
+      }
     },
 
     drawWellSprite(ctx, cx, bottomY, repaired) {
@@ -285,11 +395,6 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
     },
 
-    drawBellTowerSprite(ctx, cx, bottomY, swing) {
-      const off = swing > 0 ? Math.sin(swing * 18) * 2.5 : 0;
-      this.drawHeroCentered(ctx, 'bell_tower', cx + off * 0.4, bottomY, 138, true);
-    },
-
     drawTreeSprite(ctx, cx, bottomY, kind, month, timeSec) {
       const sway = Math.sin(timeSec * 1.4 + cx * 0.02) * 1.4;
       if (kind === 'bamboo') {
@@ -302,10 +407,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         }
         return;
       }
-      if (kind === 'pine') {
-        this.drawCedarPine(ctx, cx, bottomY, month, sway);
-        return;
-      }
+      if (kind === 'pine') { this.drawCedarPine(ctx, cx, bottomY, month, sway); return; }
 
       let key = 'tree_sakura_spring';
       if (kind === 'sakura') {
@@ -330,20 +432,13 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     drawCedarPine(ctx, cx, bottomY, month, sway) {
       softShadow(ctx, cx, bottomY - 2, 30, 10, 0.24);
-      // Shaded multi-tier Japanese cedar matching our warm dark-brown outline style
       px(ctx, cx - 7, bottomY - 28, 14, 28, '#4a2e1d');
       px(ctx, cx - 5, bottomY - 26, 8, 24, '#6b452d');
       const winter = month.season === 'winter';
       const cDark = winter ? '#335947' : '#234a31';
       const cMid = winter ? '#4b7862' : '#316642';
       const cHi = winter ? '#e6f2f7' : '#4a8a5b';
-      const tiers = [
-        { y: bottomY - 24, w: 68, h: 24 },
-        { y: bottomY - 44, w: 56, h: 24 },
-        { y: bottomY - 64, w: 42, h: 22 },
-        { y: bottomY - 80, w: 26, h: 18 }
-      ];
-      tiers.forEach((t, idx) => {
+      [{ y: bottomY - 24, w: 68, h: 24 }, { y: bottomY - 44, w: 56, h: 24 }, { y: bottomY - 64, w: 42, h: 22 }, { y: bottomY - 80, w: 26, h: 18 }].forEach((t, idx) => {
         const sx = cx + sway * (0.25 + idx * 0.12);
         ctx.fillStyle = '#241b16';
         ctx.beginPath(); ctx.moveTo(sx, t.y - t.h); ctx.lineTo(sx - t.w / 2 - 2, t.y + 2); ctx.lineTo(sx + t.w / 2 + 2, t.y + 2); ctx.closePath(); ctx.fill();
@@ -361,55 +456,39 @@ window.ChillFarmer = window.ChillFarmer || {};
       const y = (CF.HOUSE_RECT.y1 - 0.15) * TILE;
       const w = 11 * TILE;
       const h = Math.round(w * (275 / 360));
-      if (isReady('kominka_interior')) {
-        ctx.drawImage(IMGS.kominka_interior, x, y, w, h);
-      }
+      if (isReady('kominka_interior')) ctx.drawImage(IMGS.kominka_interior, x, y, w, h);
 
-      // Live animated fire inside Kamado & Irori when hearth is lit!
       if (state.restorations.light_hearth) {
         const fl = Math.sin(timeSec * 13) * 2;
-        // Kamado firebox glow
-        const kx = 18.15 * TILE;
-        const ky = 10.65 * TILE;
-        px(ctx, kx - 6, ky - 3, 12, 7, '#e04f24');
-        px(ctx, kx - 4, ky - 2 + fl * 0.4, 8, 5, '#ffb73b');
-        // Irori pit glowing embers
-        const ix = 23.15 * TILE;
-        const iy = 11.75 * TILE;
-        px(ctx, ix - 8, iy - 4, 16, 8, '#d94521');
-        px(ctx, ix - 5, iy - 3 - fl * 0.4, 10, 6, '#ffc247');
+        px(ctx, 18.15 * TILE - 6, 10.65 * TILE - 3, 12, 7, '#e04f24');
+        px(ctx, 18.15 * TILE - 4, 10.65 * TILE - 2 + fl * 0.4, 8, 5, '#ffb73b');
+        px(ctx, 23.15 * TILE - 8, 11.75 * TILE - 4, 16, 8, '#d94521');
+        px(ctx, 23.15 * TILE - 5, 11.75 * TILE - 3 - fl * 0.4, 10, 6, '#ffc247');
       }
 
-      // Dust & Cobweb piles inside house before clean_house!
       state.dust.forEach((d) => {
         if (!d.cleaned) {
-          const dx = d.x * TILE;
-          const dy = d.y * TILE;
-          softShadow(ctx, dx + 14, dy + 16, 14, 7, 0.28);
+          const dx = d.x * TILE, dy = d.y * TILE;
+          softShadow(ctx, dx + 14, dy + 16, 14, 7, 0.26);
           px(ctx, dx + 5, dy + 10, 18, 9, '#7a7266');
           px(ctx, dx + 8, dy + 7, 12, 10, '#968d7f');
           px(ctx, dx + 10, dy + 9, 6, 4, '#bab1a0');
         }
       });
 
-      // Kotatsu inside tatami room if purchased!
       if (state.upgrades.kotatsu) {
-        const cx = 22.8 * TILE;
-        const cy = 11.6 * TILE;
+        const cx = 22.8 * TILE, cy = 11.6 * TILE;
         px(ctx, cx - 20, cy - 12, 40, 28, '#4a261e');
         px(ctx, cx - 18, cy - 10, 36, 24, '#b84233');
         px(ctx, cx - 13, cy - 6, 26, 16, '#8c5a32');
         px(ctx, cx - 11, cy - 5, 22, 13, '#ab7243');
-        // Tangerines bowl on kotatsu
         px(ctx, cx - 3, cy - 1, 7, 5, '#f2ede2');
         px(ctx, cx - 2, cy - 2, 3, 3, '#f08924');
         px(ctx, cx + 1, cy - 1, 3, 3, '#f08924');
       }
 
-      // Windchime hanging on Engawa
       if (state.upgrades.windchime) {
-        const wx = 25.0 * TILE;
-        const wy = 13.3 * TILE;
+        const wx = 25.0 * TILE, wy = 13.3 * TILE;
         const sw = Math.sin(timeSec * 4) * 2;
         px(ctx, wx, wy, 6, 6, '#82d4f0');
         px(ctx, wx + 2 + sw, wy + 6, 2, 10, '#e04f4f');
@@ -424,8 +503,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         state.player.y >= (hr.y1 + 0.5) * TILE &&
         state.player.y <= (hr.y2 + 0.1) * TILE;
 
-      const target = inside ? 0.0 : 1.0;
-      state.roofAlpha += (target - state.roofAlpha) * 0.14;
+      state.roofAlpha += ((inside ? 0.0 : 1.0) - state.roofAlpha) * 0.14;
       if (state.roofAlpha < 0.03) return;
 
       const key = state.restorations.repair_house ? 'kominka_repaired' : 'kominka_broken';
@@ -441,22 +519,18 @@ window.ChillFarmer = window.ChillFarmer || {};
       softShadow(ctx, x + w / 2, y + h - 6, w * 0.46, 16, 0.25);
       ctx.drawImage(im, x, y, w, h);
 
-      // Gentle winter snow dusting on roof in Dec/Jan/Feb
       if (month.season === 'winter') {
-        ctx.fillStyle = 'rgba(240, 248, 255, 0.42)';
-        ctx.fillRect(x + 28, y + 12, w - 56, h * 0.42);
+        ctx.fillStyle = 'rgba(240, 248, 255, 0.38)';
+        ctx.fillRect(x + 28, y + 12, w - 56, h * 0.4);
       }
 
-      // Chimney woodsmoke curling gently into the sky when hearth is lit!
       if (state.restorations.light_hearth) {
         for (let i = 0; i < 4; i++) {
           const p = (timeSec * 0.55 + i * 0.25) % 1;
           const sx = x + w * 0.36 + Math.sin(timeSec * 2 + i * 1.4) * (5 + p * 8);
           const sy = y + 18 - p * 54;
           ctx.fillStyle = `rgba(245, 242, 236, ${(1 - p) * 0.55})`;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 5 + p * 10, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(sx, sy, 5 + p * 10, 0, Math.PI * 2); ctx.fill();
         }
       }
       ctx.restore();
@@ -465,39 +539,21 @@ window.ChillFarmer = window.ChillFarmer || {};
     drawWaterReflections(ctx, month, state, timeSec) {
       ctx.save();
       ctx.globalAlpha = 0.2;
-      // Soft inverted sakura & willow reflections shimmering on the clear mountain river!
-      const refTrees = [
+      [
         { x: 11 * TILE + 16, col: month.season === 'spring' ? '#f5a8c0' : month.season === 'autumn' ? '#cf6e30' : '#4a8a44' },
         { x: 31 * TILE + 16, col: '#2e5e3a' }
-      ];
-      refTrees.forEach((rt, idx) => {
+      ].forEach((rt, idx) => {
         const wob = Math.sin(timeSec * 3 + idx) * 3;
         ctx.fillStyle = rt.col;
         ctx.fillRect(rt.x - 28 + wob, 24.4 * TILE, 56, 10);
         ctx.fillRect(rt.x - 20 - wob, 25.0 * TILE, 40, 8);
       });
-      // September Harvest Moon shimmering on the water!
       if (month.num === 9 && state.timeMinutes >= 960) {
         ctx.globalAlpha = 0.55;
         ctx.fillStyle = '#fff3b5';
-        ctx.beginPath();
-        ctx.ellipse(14.5 * TILE, 25.6 * TILE, 16, 10, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.ellipse(14.5 * TILE, 25.6 * TILE, 16, 10, 0, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
-    },
-
-    drawFarmFence(ctx) {
-      const y = CF.FARM_RECT.y1 * TILE - 8;
-      for (let tx = CF.FARM_RECT.x1; tx <= CF.FARM_RECT.x2; tx++) {
-        const x = tx * TILE;
-        px(ctx, x, y, 5, 11, '#4a2e1b');
-        px(ctx, x + 1, y + 1, 3, 9, '#855834');
-        if (tx < CF.FARM_RECT.x2) {
-          px(ctx, x + 5, y + 3, TILE - 5, 3, '#6e4729');
-          px(ctx, x + 5, y + 3, TILE - 5, 1, '#a67549');
-        }
-      }
     },
 
     drawFarmPlots(ctx, state, timeSec) {
@@ -505,13 +561,15 @@ window.ChillFarmer = window.ChillFarmer || {};
         const x = p.x * TILE;
         const y = p.y * TILE;
         if (p.tilled) {
-          const soil = p.watered ? '#4f321c' : '#7a5232';
-          const ridge = p.watered ? '#3b2413' : '#633f23';
-          const hi = p.watered ? '#634127' : '#946741';
-          px(ctx, x + 2, y + 2, TILE - 4, TILE - 4, soil);
-          for (let ry = 6; ry < TILE - 4; ry += 7) {
-            px(ctx, x + 4, y + ry, TILE - 8, 2, hi);
-            px(ctx, x + 4, y + ry + 2, TILE - 8, 2, ridge);
+          // Organic rounded plowed soil mounds (NOT rigid squares!)
+          const soil = p.watered ? '#4a2e1a' : '#734b2c';
+          const ridge = p.watered ? '#362011' : '#59381f';
+          const hi = p.watered ? '#613f26' : '#8f633e';
+          ctx.fillStyle = soil;
+          ctx.beginPath(); ctx.roundRect(x + 2, y + 3, TILE - 4, TILE - 6, 5); ctx.fill();
+          for (let ry = 7; ry < TILE - 5; ry += 7) {
+            px(ctx, x + 5, y + ry, TILE - 10, 2, hi);
+            px(ctx, x + 5, y + ry + 2, TILE - 10, 2, ridge);
           }
         }
         if (p.cropId) {
@@ -523,74 +581,21 @@ window.ChillFarmer = window.ChillFarmer || {};
             px(ctx, x + 9, y + 14, 6, 4, '#6dc25b');
             px(ctx, x + 17, y + 14, 6, 4, '#6dc25b');
           } else if (progress < 1) {
+            softShadow(ctx, x + 16, y + 24, 9, 3, 0.2);
             px(ctx, x + 8 + sw, y + 10, 16, 13, '#33692c');
             px(ctx, x + 10 + sw, y + 8, 12, 11, crop.leaf);
             px(ctx, x + 13 + sw, y + 6, 6, 5, '#8cd672');
           } else {
-            softShadow(ctx, x + 16, y + 24, 10, 4, 0.25);
-            px(ctx, x + 7, y + 7, 18, 13, '#2d5e26');
-            px(ctx, x + 9, y + 5, 14, 11, crop.leaf);
+            softShadow(ctx, x + 16, y + 25, 11, 4, 0.26);
+            px(ctx, x + 6, y + 7, 20, 13, '#2b5924');
+            px(ctx, x + 8, y + 5, 16, 11, crop.leaf);
             px(ctx, x + 10 + sw, y + 12, 12, 12, '#3b281c');
             px(ctx, x + 11 + sw, y + 13, 10, 10, crop.color);
             px(ctx, x + 13 + sw, y + 15, 3, 3, '#ffffff');
-            if (Math.sin(timeSec * 5 + p.x * 2) > 0.25) {
-              px(ctx, x + 23, y + 5, 3, 3, '#fff6a8');
-            }
+            if (Math.sin(timeSec * 5 + p.x * 2) > 0.25) px(ctx, x + 23, y + 5, 3, 3, '#fff6a8');
           }
         }
       });
-    },
-
-    drawPondKoi(ctx, state, timeSec) {
-      const list = state.pondKoi && state.pondKoi.length ? state.pondKoi : [{ color: '#e64732', size: 1 }];
-      const cx0 = 26.5 * TILE;
-      const cy0 = 19.0 * TILE;
-      list.forEach((k, i) => {
-        const ang = timeSec * (0.7 + i * 0.14) + i * 2.1;
-        const cx = cx0 + Math.sin(ang) * 44;
-        const cy = cy0 + Math.cos(ang * 1.25) * 24;
-        const w = 8 + Math.min(5, k.size * 2);
-        const h = 4 + (k.size >= 2 ? 2 : 0);
-        px(ctx, cx, cy, w, h, k.color);
-        px(ctx, cx + 2, cy, Math.max(3, w / 3), h, '#ffffff');
-      });
-    },
-
-    drawTallGrass(ctx, x, y, month, timeSec) {
-      const sw = Math.sin(timeSec * 2.5 + x * 0.08) * 1.5;
-      const cDark = month.season === 'autumn' ? '#635c28' : '#2b5c27';
-      const cMid = month.season === 'autumn' ? '#8c833c' : '#43823b';
-      const cHi = month.season === 'autumn' ? '#b3a954' : '#65ab57';
-      softShadow(ctx, x + 16, y + 25, 11, 4, 0.2);
-      const blades = [[6, 12, 14], [11, 8, 18], [16, 10, 16], [21, 9, 17], [25, 13, 13]];
-      blades.forEach(([bx, top, len], idx) => {
-        px(ctx, x + bx + sw * 0.5, y + top, 3, len, cDark);
-        px(ctx, x + bx + 1 + sw * 0.5, y + top + 1, 2, len - 3, idx % 2 === 0 ? cMid : cHi);
-      });
-    },
-
-    drawResourceNode(ctx, x, y, kind) {
-      softShadow(ctx, x + 16, y + 25, 12, 4, 0.25);
-      if (kind === 'stone') {
-        px(ctx, x + 5, y + 11, 22, 15, '#47443e');
-        px(ctx, x + 6, y + 12, 20, 13, '#7d7a72');
-        px(ctx, x + 8, y + 9, 16, 10, '#9e9a90');
-        px(ctx, x + 10, y + 10, 8, 4, '#c4c0b6');
-        px(ctx, x + 7, y + 20, 7, 4, '#4d783e');
-      } else if (kind === 'bamboo') {
-        px(ctx, x + 9, y + 4, 6, 22, '#2d5724');
-        px(ctx, x + 10, y + 5, 4, 20, '#559642');
-        px(ctx, x + 17, y + 8, 6, 18, '#2d5724');
-        px(ctx, x + 18, y + 9, 4, 16, '#488237');
-        px(ctx, x + 10, y + 12, 4, 2, '#96d479');
-        px(ctx, x + 18, y + 17, 4, 2, '#96d479');
-      } else {
-        // Cedar log with wood rings
-        px(ctx, x + 4, y + 13, 24, 12, '#3d2415');
-        px(ctx, x + 5, y + 14, 22, 10, '#73492c');
-        px(ctx, x + 6, y + 15, 18, 4, '#94623e');
-        px(ctx, x + 23, y + 15, 4, 8, '#d4af82');
-      }
     },
 
     drawForage(ctx, x, y, itemId, timeSec) {
@@ -659,23 +664,6 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
     },
 
-    drawCardboardBox(ctx, x, y) {
-      softShadow(ctx, x + 16, y + 22, 14, 5, 0.24);
-      px(ctx, x + 4, y + 6, 24, 18, '#593d23');
-      px(ctx, x + 5, y + 7, 22, 16, '#c49660');
-      px(ctx, x + 6, y + 8, 20, 5, '#d9ac77');
-      px(ctx, x + 5, y + 13, 22, 2, '#8c663b');
-    },
-
-    drawDoghouse(ctx, x, y) {
-      softShadow(ctx, x + 18, y + 28, 18, 6, 0.24);
-      px(ctx, x + 3, y + 8, 30, 22, '#4a2e1b');
-      px(ctx, x + 5, y + 10, 26, 18, '#b57c48');
-      px(ctx, x, y + 2, 36, 10, '#4f2119');
-      px(ctx, x + 2, y + 3, 32, 8, '#a83c2c');
-      px(ctx, x + 12, y + 15, 12, 13, '#2e1d13');
-    },
-
     drawShishiOdoshi(ctx, x, y, timeSec) {
       const tip = (timeSec % 4.5) > 4.0 ? 4 : 0;
       px(ctx, x + 6, y + 14, 18, 11, '#5e5c55');
@@ -701,96 +689,6 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
     },
 
-    drawHydrangea(ctx, x, y, month) {
-      softShadow(ctx, x + 16, y + 24, 16, 6, 0.22);
-      px(ctx, x + 2, y + 8, 28, 18, '#244d26');
-      px(ctx, x + 4, y + 6, 24, 16, '#3a7a3e');
-      px(ctx, x + 7, y + 5, 18, 12, '#4d9652');
-      if (month.num === 6 || month.num === 7) {
-        // Lush June Hydrangea flower spheres!
-        px(ctx, x + 5, y + 7, 8, 8, '#6ca3f0');
-        px(ctx, x + 7, y + 8, 4, 4, '#a6ccff');
-        px(ctx, x + 17, y + 6, 9, 8, '#967af0');
-        px(ctx, x + 19, y + 7, 4, 4, '#c7b5ff');
-        px(ctx, x + 12, y + 13, 8, 8, '#7ab8fa');
-      }
-    },
-
-    drawStoneLantern(ctx, x, y, state, timeSec) {
-      softShadow(ctx, x + 16, y + 26, 10, 4, 0.22);
-      px(ctx, x + 9, y + 18, 14, 9, '#57544d');
-      px(ctx, x + 10, y + 19, 12, 7, '#87837a');
-      px(ctx, x + 11, y + 9, 10, 10, '#737067');
-      px(ctx, x + 12, y + 10, 8, 8, '#9c988e');
-      px(ctx, x + 7, y + 4, 18, 6, '#57544d');
-      px(ctx, x + 8, y + 5, 16, 4, '#87837a');
-      const isNight = state.timeMinutes >= 1000 || state.timeMinutes < 380;
-      if (state.upgrades.lanterns || isNight) {
-        const flick = Math.sin(timeSec * 8 + x) > 0 ? '#ffe896' : '#ffd166';
-        px(ctx, x + 13, y + 12, 6, 5, flick);
-      }
-    },
-
-    drawSignpost(ctx, x, y) {
-      softShadow(ctx, x + 16, y + 24, 9, 3, 0.22);
-      px(ctx, x + 14, y + 12, 4, 14, '#4a2e1b');
-      px(ctx, x + 5, y + 4, 22, 12, '#4a2e1b');
-      px(ctx, x + 6, y + 5, 20, 10, '#bd8a55');
-      px(ctx, x + 7, y + 6, 18, 8, '#deb885');
-      px(ctx, x + 9, y + 8, 12, 2, '#5e3c24');
-      px(ctx, x + 9, y + 11, 9, 2, '#5e3c24');
-    },
-
-    drawBench(ctx, x, y) {
-      softShadow(ctx, x + 16, y + 22, 18, 5, 0.22);
-      px(ctx, x - 2, y + 8, 36, 10, '#4a2c18');
-      px(ctx, x, y + 9, 32, 8, '#a66b3d');
-      px(ctx, x, y + 9, 32, 3, '#c78854');
-      px(ctx, x + 3, y + 18, 5, 6, '#59361e');
-      px(ctx, x + 24, y + 18, 5, 6, '#59361e');
-    },
-
-    drawVillageHeadHouse(ctx, x, y, month, timeMinutes) {
-      const w = 152, h = 122;
-      softShadow(ctx, x + w / 2, y + h - 4, w * 0.46, 14, 0.24);
-      // Cream shikkui timber walls
-      px(ctx, x + 8, y + 54, w - 16, h - 58, '#473020');
-      px(ctx, x + 12, y + 58, w - 24, h - 64, '#ede2cd');
-      // Timber posts
-      for (let bx = 12; bx < w - 12; bx += 32) px(ctx, x + bx, y + 58, 5, h - 64, '#593924');
-      // Sliding wooden door & glowing shoji window
-      px(ctx, x + 24, y + 72, 34, 44, '#6e4729');
-      px(ctx, x + 28, y + 76, 26, 36, '#8c5e3a');
-      const winCol = timeMinutes >= 1000 ? '#ffe08a' : '#d6c8ad';
-      px(ctx, x + 84, y + 74, 42, 26, '#543622');
-      px(ctx, x + 87, y + 77, 36, 20, winCol);
-      // Steep slate tiled roof
-      const rMain = month.season === 'winter' ? '#d9e5ec' : '#46505e';
-      const rDark = month.season === 'winter' ? '#b3c4cf' : '#2e3640';
-      px(ctx, x, y + 10, w, 52, '#242a33');
-      px(ctx, x + 3, y + 13, w - 6, 46, rMain);
-      for (let ry = 20; ry < 56; ry += 9) px(ctx, x + 4, y + ry, w - 8, 3, rDark);
-      px(ctx, x + 12, y + 8, w - 24, 9, '#626f80');
-    },
-
-    drawFestivalStall(ctx, x, y, timeSec) {
-      const w = 112, h = 72;
-      softShadow(ctx, x + w / 2, y + h - 2, 52, 10, 0.24);
-      px(ctx, x + 6, y + 22, w - 12, h - 24, '#4a2c19');
-      px(ctx, x + 10, y + 26, w - 20, h - 30, '#8f5a33');
-      // Red & white matsuri striped awning
-      px(ctx, x, y + 4, w, 22, '#3d1b16');
-      for (let i = 0; i < 7; i++) {
-        px(ctx, x + 2 + i * 15, y + 6, 15, 18, i % 2 === 0 ? '#cc362b' : '#faf2e1');
-      }
-      // Glowing paper chochin lanterns
-      const sw = Math.sin(timeSec * 4) * 1.5;
-      [x + 14, x + 52, x + 90].forEach((lx) => {
-        px(ctx, lx + sw, y + 26, 10, 12, '#ff6644');
-        px(ctx, lx + 2 + sw, y + 28, 6, 8, '#ffe08a');
-      });
-    },
-
     drawFestivalLanternStrings(ctx, timeSec) {
       for (let lx = 36; lx <= 44; lx += 1.6) {
         const x = lx * TILE;
@@ -801,142 +699,6 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
     },
 
-    // Rich 28x42 16-bit character sprite with soft dark-brown outlines & animated visible tools!
-    drawCharacter(ctx, cx, cy, dir, moving, timeSec, role, activeChore, raining, sitting, fishing) {
-      const x = Math.round(cx);
-      const y = Math.round(cy);
-      const bob = moving ? Math.abs(Math.sin(timeSec * 12)) * 2.2 : 0;
-      const stride = moving ? Math.sin(timeSec * 12) * 3 : 0;
-
-      softShadow(ctx, x, y + 5, 10, 4, 0.28);
-
-      // Legs / Straw sandals
-      if (!sitting) {
-        px(ctx, x - 6, y - 2 + (stride > 0 ? -2 : 0), 5, 7, '#3b2619');
-        px(ctx, x + 1, y - 2 + (stride < 0 ? -2 : 0), 5, 7, '#3b2619');
-        px(ctx, x - 5, y + 2 + (stride > 0 ? -2 : 0), 4, 3, '#c7a46c');
-        px(ctx, x + 2, y + 2 + (stride < 0 ? -2 : 0), 4, 3, '#c7a46c');
-      }
-
-      // Outfit palette per character
-      let coat = '#375473', coatHi = '#4d7196', obi = '#22364a', hair = '#2e221b';
-      if (role === 'village_head') { coat = '#365441'; coatHi = '#4c735a'; obi = '#22362a'; hair = '#9ca1a6'; }
-      else if (role === 'old_lady') { coat = '#6b4775'; coatHi = '#875c94'; obi = '#f5efe2'; hair = '#d4d7db'; }
-      else if (role === 'peddler') { coat = '#2f4d73'; coatHi = '#456a99'; obi = '#bd8e52'; hair = '#30241e'; }
-      else if (raining) { coat = '#c2a35b'; coatHi = '#dec076'; obi = '#856b32'; }
-
-      // Torso with dark-brown outline & shading folds
-      px(ctx, x - 9, y - 18 - bob, 18, 17, '#332219');
-      px(ctx, x - 8, y - 17 - bob, 16, 15, coat);
-      px(ctx, x - 6, y - 16 - bob, 6, 12, coatHi);
-      px(ctx, x - 8, y - 8 - bob, 16, 4, obi);
-      // White inner kimono collar
-      px(ctx, x - 3, y - 17 - bob, 6, 6, '#f5efe2');
-      // Old lady white apron
-      if (role === 'old_lady') px(ctx, x - 6, y - 12 - bob, 12, 9, '#f5efe2');
-
-      // Head with warm skin shading
-      px(ctx, x - 8, y - 32 - bob, 16, 15, '#3b2619');
-      px(ctx, x - 7, y - 31 - bob, 14, 13, '#f2cba3');
-      px(ctx, x - 6, y - 30 - bob, 12, 5, '#fad9b8');
-
-      // Hair / Face
-      px(ctx, x - 7, y - 32 - bob, 14, 5, hair);
-      if (role === 'old_lady') px(ctx, x - 4, y - 36 - bob, 8, 5, hair); // bun
-      if (role === 'peddler') px(ctx, x - 8, y - 30 - bob, 16, 4, '#f5efe2'); // headband
-      if (dir !== 'up') {
-        px(ctx, x - 4, y - 24 - bob, 2, 3, '#261b15');
-        px(ctx, x + 2, y - 24 - bob, 2, 3, '#261b15');
-        px(ctx, x - 6, y - 21 - bob, 2, 2, 'rgba(224,126,110,0.55)');
-        px(ctx, x + 4, y - 21 - bob, 2, 2, 'rgba(224,126,110,0.55)');
-        if (role === 'village_head') px(ctx, x - 3, y - 20 - bob, 6, 2, '#d9dde0'); // mustache
-      }
-
-      // Iconic Japanese straw farmer hat (or conical straw rain hat in rain!) for player
-      if (role === 'player') {
-        if (raining) {
-          px(ctx, x - 14, y - 33 - bob, 28, 5, '#4a3219');
-          px(ctx, x - 13, y - 32 - bob, 26, 4, '#d6b667');
-          px(ctx, x - 9, y - 37 - bob, 18, 6, '#e8ca7d');
-          px(ctx, x - 5, y - 40 - bob, 10, 4, '#f2d994');
-        } else {
-          px(ctx, x - 12, y - 34 - bob, 24, 5, '#4a3219');
-          px(ctx, x - 11, y - 33 - bob, 22, 4, '#dec176');
-          px(ctx, x - 8, y - 38 - bob, 16, 6, '#edd38e');
-          px(ctx, x - 8, y - 34 - bob, 16, 2, '#b84232');
-        }
-      }
-
-      // Animated Visible Held Tool during Chores!
-      if (role === 'player' && activeChore) {
-        const swing = Math.sin(timeSec * 16);
-        const tx = dir === 'left' ? x - 16 : dir === 'right' ? x + 10 : x + 8;
-        const ty = dir === 'up' ? y - 22 : y - 12;
-        ctx.save();
-        ctx.translate(tx, ty);
-        ctx.rotate(swing * 0.75);
-        const tool = activeChore.tool || 'hand';
-        if (tool === 'sickle') {
-          px(ctx, -2, -2, 4, 10, '#85532b');
-          px(ctx, -2, -10, 12, 4, '#dce6ed');
-          px(ctx, 6, -12, 4, 6, '#eef7fa');
-        } else if (tool === 'broom') {
-          px(ctx, -1, -12, 3, 18, '#85532b');
-          px(ctx, -5, 4, 11, 8, '#d4ad5d');
-        } else if (tool === 'hammer' || tool === 'axe' || tool === 'hoe') {
-          px(ctx, -1, -4, 3, 14, '#85532b');
-          px(ctx, -6, -10, 13, 6, '#6e7a85');
-          px(ctx, -5, -9, 10, 3, '#aebbc7');
-        } else if (tool === 'watering_can') {
-          px(ctx, -5, -4, 11, 9, '#4c8bab');
-          px(ctx, 5, -6, 6, 3, '#72b5d6');
-        }
-        ctx.restore();
-      } else if (role === 'player' && fishing) {
-        px(ctx, x + 7, y - 22, 3, 24, '#7d532d');
-      }
-    },
-
-    drawShiba(ctx, dog, timeSec) {
-      const x = Math.round(dog.x);
-      const y = Math.round(dog.y);
-      const wag = Math.sin(timeSec * (dog.adopted ? 12 : 5)) * 2.5;
-      softShadow(ctx, x, y + 5, 10, 4, 0.24);
-      px(ctx, x - 11, y - 8 + wag, 5, 5, '#c77426');
-      px(ctx, x - 9, y - 9, 18, 12, '#4a2c16');
-      px(ctx, x - 8, y - 8, 16, 10, '#de8c3a');
-      px(ctx, x - 5, y - 3, 10, 5, '#faf0dc');
-      px(ctx, x - 7, y + 1, 4, 5, '#f2dfc2');
-      px(ctx, x + 3, y + 1, 4, 5, '#f2dfc2');
-      const hx = dog.facing >= 0 ? x + 3 : x - 13;
-      px(ctx, hx - 1, y - 16, 12, 11, '#4a2c16');
-      px(ctx, hx, y - 15, 10, 9, '#e69745');
-      px(ctx, hx + 2, y - 10, 6, 4, '#faf0dc');
-      px(ctx, hx, y - 19, 4, 4, '#c47225');
-      px(ctx, hx + 6, y - 19, 4, 4, '#c47225');
-      px(ctx, hx + 2, y - 12, 2, 2, '#1f1814');
-      px(ctx, hx + 6, y - 12, 2, 2, '#1f1814');
-      if (dog.adopted) px(ctx, hx + 1, y - 6, 8, 3, '#c73a2c');
-    },
-
-    drawCalicoCat(ctx, cat, timeSec) {
-      const x = Math.round(cat.x);
-      const y = Math.round(cat.y);
-      const tail = Math.sin(timeSec * 4) * 2.5;
-      softShadow(ctx, x, y + 5, 8, 3, 0.22);
-      px(ctx, x - 10, y - 9 + tail, 3, 8, '#302a27');
-      px(ctx, x - 8, y - 8, 16, 11, '#42342c');
-      px(ctx, x - 7, y - 7, 14, 9, '#fffaf0');
-      px(ctx, x - 5, y - 7, 5, 5, '#de7f31');
-      px(ctx, x + 1, y - 5, 4, 4, '#36302c');
-      px(ctx, x + 2, y - 14, 10, 9, '#42342c');
-      px(ctx, x + 3, y - 13, 8, 7, '#fffaf0');
-      px(ctx, x + 3, y - 16, 3, 3, '#de7f31');
-      px(ctx, x + 8, y - 16, 3, 3, '#36302c');
-      px(ctx, x + 4, y - 10, 2, 2, '#1f1916');
-      px(ctx, x + 8, y - 10, 2, 2, '#1f1916');
-    },
-
     drawFishingLine(ctx, player, fishing, timeSec) {
       const rx = player.x + 8;
       const ry = player.y - 20;
@@ -945,28 +707,19 @@ window.ChillFarmer = window.ChillFarmer || {};
       ctx.strokeStyle = 'rgba(240, 248, 255, 0.82)';
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(bx, by); ctx.stroke();
-
       ctx.strokeStyle = fishing.state === 'bite' ? '#ffffff' : 'rgba(220,245,255,0.6)';
       ctx.beginPath(); ctx.arc(bx, by + 2, 5 + ((timeSec * 12) % 9), 0, Math.PI * 2); ctx.stroke();
-
       px(ctx, bx - 3, by - 4, 6, 4, '#d93d2e');
       px(ctx, bx - 3, by, 6, 3, '#ffffff');
     },
 
     drawChoreProgressRing(ctx, cx, cy, progress) {
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, 13, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(42, 29, 20, 0.78)';
-      ctx.fill();
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = 'rgba(246, 239, 224, 0.25)';
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(cx, cy, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, progress));
-      ctx.strokeStyle = '#f2c14e';
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(42, 29, 20, 0.78)'; ctx.fill();
+      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(246, 239, 224, 0.25)'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, progress));
+      ctx.strokeStyle = '#f2c14e'; ctx.stroke();
       ctx.restore();
     }
   };
