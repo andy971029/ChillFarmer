@@ -4,13 +4,13 @@ window.ChillFarmer = window.ChillFarmer || {};
   // Bespoke 16x16 pixel-art SVG icon set (ZERO system emojis anywhere in UI!)
   const SVG_MAP = {
     // Tools & Actions
-    hand: '<rect x="5" y="6" width="6" height="7" fill="#f0c89c"/><rect x="4" y="5" width="2" height="4" fill="#f0c89c"/><rect x="7" y="3" width="2" height="5" fill="#f0c89c"/><rect x="10" y="4" width="2" height="5" fill="#f0c89c"/><rect x="5" y="12" width="6" height="2" fill="#c79565"/>',
-    sickle: '<rect x="3" y="10" width="3" height="4" fill="#8c5832"/><path d="M5 10 L7 8 L12 8 L13 4 L11 2 L7 2 L5 4 L7 5 L10 5 L10 7 L6 7 Z" fill="#cfd8de"/><rect x="10" y="3" width="2" height="3" fill="#eef5f8"/>',
-    broom: '<rect x="10" y="2" width="2" height="7" fill="#8c5832"/><path d="M6 8 L12 8 L14 14 L4 14 Z" fill="#d4ad5d"/><rect x="6" y="9" width="6" height="2" fill="#b54032"/><rect x="5" y="12" width="2" height="2" fill="#a8833b"/><rect x="9" y="12" width="2" height="2" fill="#a8833b"/>',
-    hammer: '<rect x="7" y="7" width="2" height="7" fill="#8c5832"/><rect x="3" y="3" width="10" height="4" fill="#5e6973"/><rect x="4" y="4" width="8" height="2" fill="#929fa8"/>',
-    hoe: '<rect x="7" y="6" width="2" height="8" fill="#8c5832"/><rect x="3" y="3" width="8" height="3" fill="#6b7680"/><rect x="3" y="5" width="3" height="3" fill="#9aa6b0"/>',
-    watering_can: '<rect x="5" y="6" width="7" height="6" fill="#4f89a8"/><rect x="6" y="7" width="5" height="4" fill="#70afd1"/><rect x="2" y="5" width="4" height="2" fill="#4f89a8"/><rect x="12" y="7" width="2" height="4" fill="#3a6a85"/><rect x="7" y="4" width="3" height="2" fill="#3a6a85"/>',
-    axe: '<rect x="7" y="6" width="2" height="8" fill="#8c5832"/><path d="M4 3 L11 3 L12 7 L8 8 L4 6 Z" fill="#8996a1"/><rect x="4" y="3" width="2" height="4" fill="#dce6ed"/>',
+    hand: '<rect x="5" y="6" width="6" height="7" fill="#e8b888" stroke="#432c1d" stroke-width="0.9"/><rect x="4" y="5" width="2" height="4" fill="#e8b888" stroke="#432c1d" stroke-width="0.7"/><rect x="7" y="3" width="2" height="5" fill="#e8b888" stroke="#432c1d" stroke-width="0.7"/><rect x="10" y="4" width="2" height="5" fill="#e8b888" stroke="#432c1d" stroke-width="0.7"/><rect x="5" y="12" width="6" height="2" fill="#b88456"/>',
+    sickle: '<rect x="2.5" y="9.5" width="3.2" height="4.5" rx="0.6" fill="#7d4a26" stroke="#362013" stroke-width="0.9"/><path d="M5 10 L7 8 L12.5 8 L13.5 4 L11 1.8 L6.5 2 L4.5 4.2 L6.8 5.2 L10 5 L10 6.8 L6 6.8 Z" fill="#5d6e7a" stroke="#2c353d" stroke-width="0.9"/><path d="M7.5 3.2 L11.5 3.4 L11.8 5.8 L10.2 5.8 L10.2 4.4 L7.5 4.2 Z" fill="#dce7f0"/>',
+    broom: '<rect x="10" y="2" width="2" height="7" fill="#7d4a26" stroke="#362013" stroke-width="0.7"/><path d="M6 8 L12 8 L14 14 L4 14 Z" fill="#cfa452" stroke="#4d3519" stroke-width="0.9"/><rect x="6" y="9" width="6" height="2" fill="#b54032"/><rect x="5" y="12" width="2" height="2" fill="#9c7530"/><rect x="9" y="12" width="2" height="2" fill="#9c7530"/>',
+    hammer: '<rect x="7" y="7" width="2.2" height="7" fill="#7d4a26" stroke="#362013" stroke-width="0.7"/><rect x="3" y="3" width="10" height="4.2" rx="0.6" fill="#4f5b66" stroke="#262e36" stroke-width="0.9"/><rect x="4" y="4" width="8" height="1.6" fill="#9aa8b5"/>',
+    hoe: '<rect x="7" y="6" width="2.2" height="8" fill="#7d4a26" stroke="#362013" stroke-width="0.7"/><rect x="2.8" y="2.8" width="8.5" height="3.2" fill="#525e69" stroke="#262e36" stroke-width="0.9"/><rect x="3" y="5" width="3" height="3.2" fill="#7d8c99" stroke="#262e36" stroke-width="0.8"/>',
+    watering_can: '<rect x="5" y="6" width="7" height="6" fill="#437c9c" stroke="#24475c" stroke-width="0.9"/><rect x="6" y="7" width="5" height="3.5" fill="#70afd1"/><rect x="2" y="5" width="4" height="2" fill="#437c9c" stroke="#24475c" stroke-width="0.7"/><rect x="12" y="7" width="2" height="4" fill="#325d78"/><rect x="7" y="4" width="3" height="2" fill="#325d78"/>',
+    axe: '<rect x="7" y="6" width="2.2" height="8" fill="#7d4a26" stroke="#362013" stroke-width="0.7"/><path d="M3.5 3 L11.5 3 L12.5 7 L8 8.2 L3.5 6.2 Z" fill="#5e6d7a" stroke="#262e36" stroke-width="0.9"/><rect x="4.2" y="3.5" width="2" height="3.5" fill="#dce6ed"/>',
     fishing_rod: '<path d="M3 13 L11 3 L12 4 L4 14 Z" fill="#8c5832"/><rect x="11" y="4" width="1" height="7" fill="#d9eef7"/><rect x="10" y="10" width="3" height="2" fill="#d64234"/><rect x="10" y="12" width="3" height="2" fill="#ffffff"/>',
     bug_net: '<path d="M3 13 L9 7 L10 8 L4 14 Z" fill="#8c5832"/><circle cx="11" cy="5" r="3.5" fill="#e6f2ed" stroke="#4a3122" stroke-width="1.2"/>',
     camera: '<rect x="2" y="5" width="12" height="8" rx="1" fill="#453c38"/><rect x="5" y="3" width="4" height="2" fill="#5e544f"/><circle cx="8" cy="9" r="2.8" fill="#9ec4d9" stroke="#26201d" stroke-width="1"/><rect x="11" y="6" width="2" height="1" fill="#e35646"/>',
@@ -78,53 +78,14 @@ window.ChillFarmer = window.ChillFarmer || {};
     firework: '<path d="M8 2 V5 M8 11 V14 M2 8 H5 M11 8 H14 M4 4 L6 6 M10 10 L12 12 M12 4 L10 6 M6 10 L4 12" stroke="#f0a835" stroke-width="1.5"/><circle cx="8" cy="8" r="1.5" fill="#e04a3f"/>'
   };
 
-  // Bespoke 16-bit style SVG portraits for NPCs without external JPG (matching portrait_old_lady.png!)
-  const PORTRAITS = {
-    village_head: `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
-      <rect width="64" height="64" fill="#f4ebda"/>
-      <path d="M12 64 L16 44 L48 44 L52 64 Z" fill="#3b5745"/>
-      <path d="M24 44 L32 58 L40 44 Z" fill="#f5efe2"/>
-      <path d="M20 44 L29 64 M44 44 L35 64" stroke="#283d30" stroke-width="3"/>
-      <rect x="27" y="38" width="10" height="8" fill="#e8ba90"/>
-      <rect x="20" y="16" width="24" height="24" rx="6" fill="#f2caa2" stroke="#593a24" stroke-width="1.5"/>
-      <path d="M19 20 C19 10 45 10 45 20 L43 16 L21 16 Z" fill="#8f9499"/>
-      <rect x="19" y="17" width="4" height="10" fill="#8f9499"/>
-      <rect x="41" y="17" width="4" height="10" fill="#8f9499"/>
-      <rect x="25" y="24" width="4" height="2" fill="#73787d"/>
-      <rect x="35" y="24" width="4" height="2" fill="#73787d"/>
-      <rect x="26" y="27" width="2.5" height="2.5" fill="#2e2119"/>
-      <rect x="35.5" y="27" width="2.5" height="2.5" fill="#2e2119"/>
-      <rect x="23" y="30" width="4" height="2" fill="#e69e83" opacity="0.6"/>
-      <rect x="37" y="30" width="4" height="2" fill="#e69e83" opacity="0.6"/>
-      <path d="M26 34 Q32 31 38 34 Q32 36 26 34 Z" fill="#d9dde0"/>
-      <path d="M29 36 Q32 38 35 36" stroke="#8c5438" stroke-width="1.5" fill="none"/>
-    </svg>`,
-    peddler: `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
-      <rect width="64" height="64" fill="#f4ebda"/>
-      <path d="M12 64 L16 44 L48 44 L52 64 Z" fill="#355275"/>
-      <rect x="18" y="45" width="4" height="19" fill="#c79e63"/>
-      <rect x="42" y="45" width="4" height="19" fill="#c79e63"/>
-      <path d="M26 44 L32 54 L38 44 Z" fill="#f5efe2"/>
-      <rect x="27" y="38" width="10" height="8" fill="#d9a577"/>
-      <rect x="20" y="16" width="24" height="24" rx="6" fill="#e6b68a" stroke="#593a24" stroke-width="1.5"/>
-      <rect x="19" y="15" width="26" height="6" rx="2" fill="#f5f0e6" stroke="#475b73" stroke-width="1.2"/>
-      <rect x="22" y="17" width="20" height="2" fill="#355275"/>
-      <rect x="26" y="26" width="2.5" height="2.5" fill="#261b14"/>
-      <rect x="35.5" y="26" width="2.5" height="2.5" fill="#261b14"/>
-      <path d="M27 33 Q32 37 37 33" stroke="#7d462b" stroke-width="1.8" fill="none"/>
-    </svg>`,
-    shiba: `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
-      <rect width="64" height="64" fill="#f4ebda"/>
-      <path d="M16 64 L20 44 L44 44 L48 64 Z" fill="#d98938"/>
-      <path d="M22 44 L42 44 L38 52 L26 52 Z" fill="#c73a2c"/>
-      <path d="M17 24 L21 10 L29 20 Z M47 24 L43 10 L35 20 Z" fill="#c47327" stroke="#593518" stroke-width="1.5"/>
-      <rect x="18" y="18" width="28" height="25" rx="8" fill="#e39442" stroke="#593518" stroke-width="1.5"/>
-      <path d="M20 32 C20 26 44 26 44 32 L44 42 L20 42 Z" fill="#faf0dc"/>
-      <circle cx="26" cy="28" r="2.2" fill="#261b14"/>
-      <circle cx="38" cy="28" r="2.2" fill="#261b14"/>
-      <ellipse cx="32" cy="33" rx="3" ry="2" fill="#261b14"/>
-      <path d="M28 37 Q32 40 36 37" stroke="#734528" stroke-width="1.5" fill="none"/>
-    </svg>`
+  // Unified 16-bit Nano Banana raster portraits for all villagers & pets!
+  const PORTRAIT_ASSETS = {
+    old_lady: { src: 'assets/portrait_old_lady.png', alt: '駄菓子屋婆婆' },
+    village_head: { src: 'assets/portrait_village_head.png', alt: '青葉村村長' },
+    peddler: { src: 'assets/portrait_peddler.png', alt: '行商大叔' },
+    miko: { src: 'assets/portrait_miko.png', alt: '稻荷神社巫女・楓' },
+    shiba: { src: 'assets/portrait_shiba.png', alt: '柴犬「小豆」' },
+    cat: { src: 'assets/portrait_cat.png', alt: '三花貓「小花」' }
   };
 
   CF.Icons = {
@@ -134,10 +95,8 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     portraitHTML(speakerId) {
-      if (speakerId === 'old_lady') {
-        return `<img class="portrait-img" src="assets/portrait_old_lady.png" alt="駄菓子屋婆婆" />`;
-      }
-      return PORTRAITS[speakerId] || PORTRAITS.village_head;
+      const meta = PORTRAIT_ASSETS[speakerId] || PORTRAIT_ASSETS.village_head;
+      return `<img class="portrait-img" src="${meta.src}?v=17" alt="${meta.alt}" />`;
     }
   };
 })(window.ChillFarmer);

@@ -28,6 +28,21 @@ window.ChillFarmer = window.ChillFarmer || {};
     fadeAlpha: 0,
     fadeDir: 0,
     fadeCallback: null,
+    _timers: [],
+
+    scheduleTimeout(fn, ms) {
+      const id = setTimeout(() => {
+        this._timers = this._timers.filter((t) => t !== id);
+        fn();
+      }, ms);
+      this._timers.push(id);
+      return id;
+    },
+
+    clearTimers() {
+      this._timers.forEach((id) => clearTimeout(id));
+      this._timers = [];
+    },
 
     init() {
       this.canvas = document.getElementById('game-canvas');
@@ -47,29 +62,40 @@ window.ChillFarmer = window.ChillFarmer || {};
       requestAnimationFrame((t) => this.loop(t));
     },
 
-    startNewGame() {
-      CF.State.newGame();
-      this.started = true;
+    resetSessionTransients() {
+      this.clearTimers();
+      this.keys = {};
       this.moveTarget = null;
       this.movePath = null;
+      this.stuckTimer = 0;
+      this.lastProgressDist = Infinity;
       this.particles = [];
       this.fireworks = [];
       this.floatingTexts = [];
+      this.shakeTimer = 0;
+      this.cameraFlash = 0;
+      this.fadeAlpha = 0;
+      this.fadeDir = 0;
+      this.fadeCallback = null;
+      if (CF.UI.dialogueOpen) CF.UI.closeDialogue();
+      CF.UI.updateFishingUI({ active: false });
+    },
+
+    startNewGame() {
+      this.resetSessionTransients();
+      CF.State.newGame();
+      this.started = true;
       this.seedAmbientParticles();
       this.snapCamera();
       CF.UI.showGameHUD();
       // Authentic JRLA opening: Village Head greets you right outside your overgrown kominka!
-      setTimeout(() => this.talkVillageHead(), 350);
+      this.scheduleTimeout(() => this.talkVillageHead(), 350);
     },
 
     continueGame() {
+      this.resetSessionTransients();
       CF.State.load();
       this.started = true;
-      this.moveTarget = null;
-      this.movePath = null;
-      this.particles = [];
-      this.fireworks = [];
-      this.floatingTexts = [];
       this.seedAmbientParticles();
       this.snapCamera();
       CF.UI.showGameHUD();
@@ -327,7 +353,8 @@ window.ChillFarmer = window.ChillFarmer || {};
       const rect = this.canvas.getBoundingClientRect();
       const wx = this.camX + (clientX - rect.left) / this.zoom;
       const wy = this.camY + (clientY - rect.top) / this.zoom;
-      const p = CF.State.data.player;
+      const s = CF.State.data;
+      const p = s.player;
       p.sitting = false;
 
       if (Math.hypot(wx - p.x, wy - p.y) < 34) {
@@ -336,6 +363,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         return;
       }
 
+      const isInteractiveTap = this.isTapOnInteractable(wx, wy, s);
       const res = this.findPath(p.x, p.y, wx, wy);
       if (!res || !res.points.length) {
         this.movePath = null;
@@ -346,10 +374,47 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
 
       this.movePath = res.points;
-      this.moveTarget = { x: res.points[res.points.length - 1].x, y: res.points[res.points.length - 1].y, autoInteract: res.autoInteract };
+      this.moveTarget = {
+        x: res.points[res.points.length - 1].x,
+        y: res.points[res.points.length - 1].y,
+        autoInteract: res.autoInteract || isInteractiveTap
+      };
       this.stuckTimer = 0;
       this.lastProgressDist = Infinity;
       this.spawnBurst(this.moveTarget.x, this.moveTarget.y, '#fff5cc', 5);
+    },
+
+    isTapOnInteractable(wx, wy, s) {
+      const st = CF.World.stations;
+      const month = CF.MONTHS[s.monthIndex];
+      const hit = (x, y, r = 28) => Math.hypot(x - wx, y - wy) <= r;
+      const npcs = CF.World.getNpcPositions(s);
+      if (hit(npcs.villageHead.x, npcs.villageHead.y, 32) || hit(npcs.oldLady.x, npcs.oldLady.y, 32) || hit(npcs.peddler.x, npcs.peddler.y, 32) || hit(npcs.miko.x, npcs.miko.y, 32)) return true;
+      if (hit(s.dog.x, s.dog.y, 30) || hit(s.cat.x, s.cat.y, 30)) return true;
+      if (s.dust.some((d) => !d.cleaned && hit((d.x + 0.4) * TILE, (d.y + 0.4) * TILE, 26))) return true;
+      if (s.weeds.some((w) => !w.cleared && hit((w.x + 0.5) * TILE, (w.y + 0.5) * TILE, 26))) return true;
+      if (s.logs.some((l) => !l.chopped && hit((l.x + 0.5) * TILE, (l.y + 0.5) * TILE, 28))) return true;
+      if (s.forage.some((f) => !f.picked && hit((f.x + 0.5) * TILE, (f.y + 0.5) * TILE, 26))) return true;
+      if (s.bugs.some((b) => !b.caught && !(b.fleeTimer > 0) && hit(b.x, b.y, 28))) return true;
+      if (s.wildlife.some((w) => w.visible && hit(w.x, w.y, 32))) return true;
+      if (CF.World.signposts && CF.World.signposts.some((sg) => hit((sg.x + 0.5) * TILE, (sg.y + 0.6) * TILE, 28))) return true;
+      const alwaysActiveStations = ['kamado', 'waterJar', 'workbench', 'stoneMill', 'irori', 'futon', 'engawaSeat', 'well', 'pond', 'shrine', 'bellTower', 'bench', 'festivalBench', 'pier'];
+      for (let i = 0; i < alwaysActiveStations.length; i++) {
+        const pt = st[alwaysActiveStations[i]];
+        if (pt && hit(pt.x * TILE, pt.y * TILE, 30)) return true;
+      }
+      if (!s.restorations.repair_house && hit(st.houseRepair.x * TILE, st.houseRepair.y * TILE, 30)) return true;
+      if (!s.restorations.repair_bridge && hit(st.bridgeRepair.x * TILE, st.bridgeRepair.y * TILE, 30)) return true;
+      if ((month.num === 6 || month.num === 7) && hit(st.hydrangea.x * TILE, st.hydrangea.y * TILE, 30)) return true;
+      if ((month.num === 7 || (month.num === 5 && s.crafted.koinobori)) && hit(st.flagpole.x * TILE, st.flagpole.y * TILE, 32)) return true;
+      if (month.num === 10 && st.bonfire && hit(st.bonfire.x * TILE, st.bonfire.y * TILE, 32)) return true;
+      if (month.num === 8 && st.festivalStall && hit(st.festivalStall.x * TILE, st.festivalStall.y * TILE, 36)) return true;
+      const dr = s.dryingRack || { drying: 0, ready: 0 };
+      if ((dr.ready > 0 || dr.drying > 0 || CF.State.getCount('persimmon') > 0 || month.season === 'autumn') && hit(st.dryingRack.x * TILE, st.dryingRack.y * TILE, 30)) return true;
+      const ftx = Math.floor(wx / TILE), fty = Math.floor(wy / TILE);
+      const plot = s.plots[`${ftx},${fty}`];
+      if (plot && !s.weeds.some((w) => !w.cleared && w.x === plot.x && w.y === plot.y) && this.getFarmActionInfo(plot)) return true;
+      return false;
     },
 
     snapCamera() {
@@ -401,10 +466,10 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       const month = CF.MONTHS[s.monthIndex];
       if (month.num === 8 && s.timeMinutes >= 1060 && Math.random() < dt * 0.85) this.launchFirework();
-      if (s.player.sitting && Math.random() < dt * 0.85 && s.stamina < s.maxStamina) CF.State.recoverStamina(1);
 
       if (s.fishing && s.fishing.active) {
         this.updateFishing(dt);
+        CF.UI.updateActionFAB(null, null);
         CF.UI.refreshHUD();
         return;
       }
@@ -420,6 +485,8 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       this.updatePlayer(dt);
       this.updateDog(dt);
+      this.updateCat(dt);
+      this.updateBugs(dt);
       this.updateCamera(dt);
       this.updateContextTarget();
       CF.UI.updateActionFAB(s.activeTarget, null);
@@ -502,7 +569,7 @@ window.ChillFarmer = window.ChillFarmer || {};
             this.moveTarget = null;
             if (shouldAct) {
               this.updateContextTarget();
-              if (s.activeTarget) this.triggerPrimaryAction();
+              if (s.activeTarget && s.activeTarget.priority > 1) this.triggerPrimaryAction();
             }
           }
         } else {
@@ -547,7 +614,13 @@ window.ChillFarmer = window.ChillFarmer || {};
 
         this.stepSoundCooldown -= dt;
         if (moved && this.stepSoundCooldown <= 0) {
-          CF.Audio.play('step');
+          const tx = Math.floor(p.x / TILE);
+          const ty = Math.floor(p.y / TILE);
+          const tType = (CF.World.tiles[ty] && CF.World.tiles[ty][tx] !== undefined) ? CF.World.tiles[ty][tx] : CF.T.GRASS;
+          const surface = (tType === CF.T.HOUSE_FLOOR || tType === CF.T.BRIDGE || tType === CF.T.PIER) ? 'wood'
+            : (tType === CF.T.STONE_STEP || tType === CF.T.SHRINE_FLOOR || tType === CF.T.PLAZA) ? 'stone'
+            : (tType === CF.T.PATH || tType === CF.T.FARM) ? 'dirt' : 'grass';
+          CF.Audio.playStep(surface);
           this.stepSoundCooldown = 0.28;
         }
       } else {
@@ -569,15 +642,68 @@ window.ChillFarmer = window.ChillFarmer || {};
       const d = s.dog;
       if (!d.adopted) return;
       const p = s.player;
-      const dx = p.x - 30 - d.x;
-      const dy = p.y + 6 - d.y;
+      const hr = CF.HOUSE_RECT;
+      const playerInside = p.x >= hr.x1 * TILE && p.x <= (hr.x2 + 1) * TILE && p.y >= hr.y1 * TILE && p.y <= (hr.y2 + 1) * TILE;
+      // When player is inside or at evening and doghouse is crafted, Shiba trots home to nap by its cedar doghouse!
+      const goHome = s.crafted.doghouse && (playerInside || s.timeMinutes >= 1120);
+      const targetX = goHome ? 14.3 * TILE : (p.x - 30);
+      const targetY = goHome ? 15.8 * TILE : (p.y + 6);
+      const dx = targetX - d.x;
+      const dy = targetY - d.y;
       const dist = Math.hypot(dx, dy);
-      if (dist > 46) {
+      if (dist > (goHome ? 10 : 46)) {
+        d.resting = false;
         const spd = dist > 130 ? 125 : 88;
         const nx = d.x + (dx / dist) * spd * dt;
         const ny = d.y + (dy / dist) * spd * dt;
         if (!CF.World.isSolidTile(Math.floor(nx / TILE), Math.floor(ny / TILE), s)) { d.x = nx; d.y = ny; }
         d.facing = dx >= 0 ? 1 : -1;
+      } else {
+        d.resting = goHome;
+      }
+    },
+
+    updateCat(dt) {
+      const s = CF.State.data;
+      const c = s.cat;
+      if (!c.befriended) return;
+      // Gently patrol & nap along the sunny wooden Kominka Engawa once living at home!
+      if (c.y < 20 * TILE) {
+        const cycle = this.timeSec % 14;
+        if (cycle < 8) {
+          c.resting = true;
+        } else {
+          c.resting = false;
+          const targetX = (22.6 + Math.sin(this.timeSec * 0.25) * 1.4) * TILE;
+          const dx = targetX - c.x;
+          if (Math.abs(dx) > 2) c.x += Math.sign(dx) * 26 * dt;
+        }
+      }
+    },
+
+    updateBugs(dt) {
+      const s = CF.State.data;
+      const p = s.player;
+      for (let i = 0; i < s.bugs.length; i++) {
+        const b = s.bugs[i];
+        if (b.caught) continue;
+        if (b.fleeTimer > 0) {
+          b.fleeTimer = Math.max(0, b.fleeTimer - dt);
+          b.alert = 0;
+          continue;
+        }
+        const dist = Math.hypot(b.x - p.x, b.y - p.y);
+        if (dist < 56 && p.moving) {
+          b.alert = Math.min(1, (b.alert || 0) + dt * (dist < 32 ? 1.8 : 0.7));
+          if (b.alert >= 1) {
+            b.fleeTimer = 5.5;
+            b.alert = 0;
+            this.spawnBurst(b.x, b.y, '#fff5cc', 6);
+            this.spawnFloatingText('嚇跑了！（放慢靠近）', b.x, b.y - 14, '#ffd9a8');
+          }
+        } else {
+          b.alert = Math.max(0, (b.alert || 0) - dt * 0.9);
+        }
       }
     },
 
@@ -598,32 +724,35 @@ window.ChillFarmer = window.ChillFarmer || {};
       const st = CF.World.stations;
       const month = CF.MONTHS[s.monthIndex];
       const candidates = [];
-      const add = (dist, priority, shortLabel, tool, action, tileX, tileY) =>
-        candidates.push({ dist, priority, shortLabel, tool, action, tileX, tileY });
+      const add = (dist, priority, shortLabel, tool, action, tileX, tileY, wx, wy, hint) =>
+        candidates.push({ dist, priority, shortLabel, tool, action, tileX, tileY, wx, wy, hint: hint || '' });
 
-      // NPCs (Village Head, Old Lady, Traveling Peddler)
-      const vhPos = s.storyStep < 2 ? { x: 20 * TILE + 16, y: 15.6 * TILE } : { x: st.villageHead.x * TILE, y: st.villageHead.y * TILE };
-      const vhDist = Math.hypot(vhPos.x - p.x, vhPos.y - p.y);
-      if (vhDist < 54) add(vhDist, 14, '村長', 'talk', () => this.talkVillageHead());
+      // NPCs (Village Head, Old Lady, Traveling Peddler, Shrine Miko Kaede — dynamic seasonal schedules!)
+      const npcs = CF.World.getNpcPositions(s);
+      const vhDist = Math.hypot(npcs.villageHead.x - p.x, npcs.villageHead.y - p.y);
+      if (vhDist < 54) add(vhDist, 14, '村長', 'talk', () => this.talkVillageHead(), undefined, undefined, npcs.villageHead.x, npcs.villageHead.y - 54, '青葉村村長・振興委託');
 
-      const olDist = Math.hypot(st.dagashiya.x * TILE - p.x, st.dagashiya.y * TILE - p.y);
-      if (olDist < 56) add(olDist, 13, '雜貨舖', 'shop', () => this.talkOldLady());
+      const olDist = Math.hypot(npcs.oldLady.x - p.x, npcs.oldLady.y - p.y);
+      if (olDist < 56) add(olDist, 13, '雜貨舖', 'shop', () => this.talkOldLady(), undefined, undefined, npcs.oldLady.x, npcs.oldLady.y - 54, '駄菓子屋婆婆・商店');
 
-      const pedDist = Math.hypot(st.peddler.x * TILE - p.x, st.peddler.y * TILE - p.y);
-      if (pedDist < 54) add(pedDist, 13, '行商', 'coin', () => this.talkPeddler());
+      const pedDist = Math.hypot(npcs.peddler.x - p.x, npcs.peddler.y - p.y);
+      if (pedDist < 54) add(pedDist, 13, '行商', 'coin', () => this.talkPeddler(), undefined, undefined, npcs.peddler.x, npcs.peddler.y - 54, '行商大叔・物產收購');
+
+      const mikoDist = Math.hypot(npcs.miko.x - p.x, npcs.miko.y - p.y);
+      if (mikoDist < 54) add(mikoDist, 13, '巫女・楓', 'shrine', () => this.talkMiko(), undefined, undefined, npcs.miko.x, npcs.miko.y - 54, s.dailyFlags.mikoBlessed ? '稻荷神社巫女・楓' : '稻荷神社巫女・祈福+15體');
 
       // Interior Dust
       s.dust.forEach((d) => {
         if (d.cleaned) return;
         const dist = Math.hypot((d.x + 0.4) * TILE - p.x, (d.y + 0.4) * TILE - p.y);
-        if (dist < 46) add(dist, 11, '打掃', 'broom', () => this.cleanDust(d));
+        if (dist < 46) add(dist, 11, '打掃', 'broom', () => this.cleanDust(d), undefined, undefined, (d.x + 0.45) * TILE, (d.y - 0.1) * TILE, '掃除積灰（耗4體力）');
       });
 
       // Overgrown Tall Grass
       s.weeds.forEach((w) => {
         if (w.cleared) return;
         const dist = Math.hypot((w.x + 0.5) * TILE - p.x, (w.y + 0.5) * TILE - p.y);
-        if (dist < 44) add(dist, 10, '割草', 'sickle', () => this.clearWeed(w), w.x, w.y);
+        if (dist < 44) add(dist, 10, '割草', 'sickle', () => this.clearWeed(w), w.x, w.y, undefined, undefined, '割除高草（耗3體力）');
       });
 
       // Cedar Logs / Stones / Bamboo
@@ -632,7 +761,8 @@ window.ChillFarmer = window.ChillFarmer || {};
         const dist = Math.hypot((l.x + 0.5) * TILE - p.x, (l.y + 0.5) * TILE - p.y);
         if (dist < 46) {
           const lbl = l.kind === 'stone' ? '採石' : l.kind === 'bamboo' ? '砍竹' : '劈柴';
-          add(dist, 10, lbl, l.kind === 'stone' ? 'hammer' : 'axe', () => this.harvestNode(l), l.x, l.y);
+          const hint = l.kind === 'stone' ? '溪石 +2（耗6體力）' : l.kind === 'bamboo' ? '青竹 +2（耗6體力）' : '杉木 +2（耗6體力）';
+          add(dist, 10, lbl, l.kind === 'stone' ? 'hammer' : 'axe', () => this.harvestNode(l), l.x, l.y, undefined, undefined, hint);
         }
       });
 
@@ -640,96 +770,142 @@ window.ChillFarmer = window.ChillFarmer || {};
       s.forage.forEach((f) => {
         if (f.picked) return;
         const dist = Math.hypot((f.x + 0.5) * TILE - p.x, (f.y + 0.5) * TILE - p.y);
-        if (dist < 44) add(dist, 10, '採集', CF.ITEMS[f.itemId].icon, () => this.pickForage(f), f.x, f.y);
+        if (dist < 44) add(dist, 10, '採集', CF.ITEMS[f.itemId].icon, () => this.pickForage(f), f.x, f.y, undefined, undefined, `採集 ${CF.ITEMS[f.itemId].name}`);
       });
 
-      // Catchable Bugs
+      // Catchable Bugs (skip currently startled/fleeing bugs!)
       s.bugs.forEach((b) => {
-        if (b.caught) return;
+        if (b.caught || b.fleeTimer > 0) return;
         const dist = Math.hypot(b.x - p.x, b.y - p.y);
-        if (dist < 52) add(dist, 11, '捕蟲', 'bug_net', () => this.catchBug(b));
+        if (dist < 54) add(dist, 11, '捕蟲', 'bug_net', () => this.catchBug(b), undefined, undefined, b.x, b.y - 16, s.upgrades.bug_net ? `${CF.ITEMS[b.itemId].name}（耗3體力）` : '需於雜貨舖購捕蟲網');
       });
 
       // Photographable Wildlife
       s.wildlife.forEach((w) => {
         if (!w.visible) return;
         const dist = Math.hypot(w.x - p.x, w.y - p.y);
-        if (dist < 68) add(dist, 11, '拍照', 'camera', () => this.snapWildlife(w));
+        if (dist < 68) add(dist, 11, '拍照', 'camera', () => this.snapWildlife(w), undefined, undefined, w.x, w.y - 26, s.crafted.camera ? `拍攝 ${w.name}` : '需先DIY底片相機');
       });
 
       // June Hydrangea
       const hydDist = Math.hypot(st.hydrangea.x * TILE - p.x, st.hydrangea.y * TILE - p.y);
       if (hydDist < 50 && (month.num === 6 || month.num === 7)) {
-        add(hydDist, 10, '賞繡球', 'camera', () => this.interactHydrangea());
+        add(hydDist, 10, '賞繡球', 'camera', () => this.interactHydrangea(), undefined, undefined, (st.hydrangea.x + 0.5) * TILE, (st.hydrangea.y - 0.5) * TILE, s.crafted.camera ? '拍攝梅雨繡球花' : '欣賞梅雨繡球花');
       }
 
       // Pets
       const dogDist = Math.hypot(s.dog.x - p.x, s.dog.y - p.y);
-      if (dogDist < 48) add(dogDist, 12, s.dog.adopted ? '撫摸小豆' : '收養小柴', 'dog', () => this.interactDog());
+      if (dogDist < 48) add(dogDist, 12, s.dog.adopted ? '撫摸小豆' : '收養小柴', 'dog', () => this.interactDog(), undefined, undefined, s.dog.x, s.dog.y - 46, s.dog.adopted ? `柴犬小豆 ♥${s.dog.affection || 0}/5` : '餵飯糰或溪魚收養');
 
       const catDist = Math.hypot(s.cat.x - p.x, s.cat.y - p.y);
-      if (catDist < 48) add(catDist, 12, s.cat.befriended ? '撫摸小花' : '餵三花貓', 'cat', () => this.interactCat());
+      if (catDist < 48) add(catDist, 12, s.cat.befriended ? '撫摸小花' : '餵三花貓', 'cat', () => this.interactCat(), undefined, undefined, s.cat.x, s.cat.y - 34, s.cat.befriended ? `三花貓小花 ♥${s.cat.affection || 0}/5` : '餵新鮮溪魚收服');
 
       // Kominka Interior Stations
       const kamadoDist = Math.hypot(st.kamado.x * TILE - p.x, st.kamado.y * TILE - p.y);
       const iroriDist = Math.hypot(st.irori.x * TILE - p.x, st.irori.y * TILE - p.y);
-      if (kamadoDist < 54 || iroriDist < 54) {
-        add(Math.min(kamadoDist, iroriDist), 12, s.restorations.light_hearth ? '料理' : '點灶火', 'cook', () => this.interactHearth());
+      if (kamadoDist < 50 || iroriDist < 50) {
+        const useKamado = kamadoDist <= iroriDist;
+        const hx = useKamado ? st.kamado.x * TILE : st.irori.x * TILE;
+        const hy = (useKamado ? st.kamado.y : st.irori.y) * TILE - 22;
+        add(Math.min(kamadoDist, iroriDist), 12, s.restorations.light_hearth ? '料理' : '點灶火', 'cook', () => this.interactHearth(), undefined, undefined, hx, hy, s.restorations.light_hearth ? `柴火 ${s.hearthFuel}/${s.maxHearthFuel}｜水甕 ${s.kamadoWater}/${s.maxKamadoWater}` : '需 2 杉木點燃灶火');
       }
 
+      const wjDist = Math.hypot(st.waterJar.x * TILE - p.x, st.waterJar.y * TILE - p.y);
+      if (wjDist < 40) add(wjDist, 12, s.kamadoWater >= s.maxKamadoWater ? '水甕已滿' : '填水入甕', 'water', () => this.interactWaterJar(), undefined, undefined, st.waterJar.x * TILE + 8, st.waterJar.y * TILE - 18, `土間水甕 ${s.kamadoWater}/${s.maxKamadoWater}`);
+
       const wbDist = Math.hypot(st.workbench.x * TILE - p.x, st.workbench.y * TILE - p.y);
-      if (wbDist < 48) add(wbDist, 12, 'DIY製作', 'hammer', () => CF.UI.openWorkbench());
+      if (wbDist < 46) add(wbDist, 12, 'DIY製作', 'hammer', () => CF.UI.openWorkbench(), undefined, undefined, st.workbench.x * TILE + 8, st.workbench.y * TILE - 18, '木工作業台（耗6體力）');
 
       const millDist = Math.hypot(st.stoneMill.x * TILE - p.x, st.stoneMill.y * TILE - p.y);
-      if (millDist < 48) add(millDist, 12, '脫穀石臼', 'mill', () => CF.UI.openStoneMill());
+      if (millDist < 46) add(millDist, 12, '脫穀石臼', 'mill', () => CF.UI.openStoneMill(), undefined, undefined, st.stoneMill.x * TILE, st.stoneMill.y * TILE - 20, `稻穗碾米（持有${CF.State.getCount('rice')}）`);
 
       if (!s.restorations.repair_house) {
         const repDist = Math.hypot(st.houseRepair.x * TILE - p.x, st.houseRepair.y * TILE - p.y);
-        if (repDist < 46) add(repDist, 12, '修繕古民家', 'hammer', () => this.repairHouse());
+        if (repDist < 46) add(repDist, 12, '修繕古民家', 'hammer', () => this.repairHouse(), undefined, undefined, st.houseRepair.x * TILE, st.houseRepair.y * TILE - 24, '需 2 杉木＋1 和紙');
       }
 
       const futonDist = Math.hypot(st.futon.x * TILE - p.x, st.futon.y * TILE - p.y);
-      if (futonDist < 48) add(futonDist, 12, '就寢', 'sleep', () => CF.UI.openSleepConfirm());
+      if (futonDist < 48) add(futonDist, 12, '就寢', 'sleep', () => CF.UI.openSleepConfirm(), undefined, undefined, st.futon.x * TILE, st.futon.y * TILE - 22, '回滿體力・推進隔日/下月');
+
+      const dr = s.dryingRack || { drying: 0, ready: 0 };
+      const drDist = Math.hypot(st.dryingRack.x * TILE - p.x, st.dryingRack.y * TILE - p.y);
+      if (drDist < 42 && (dr.ready > 0 || dr.drying > 0 || CF.State.getCount('persimmon') > 0 || month.season === 'autumn')) {
+        add(drDist, 11, dr.ready > 0 ? '收吊柿乾' : '緣廊吊柿', 'persimmon', () => CF.UI.openDryingRack(), undefined, undefined, st.dryingRack.x * TILE, st.dryingRack.y * TILE - 32, dr.ready > 0 ? `可收 ${dr.ready} 串柿乾` : `晾曬中 ${dr.drying}/4`);
+      }
 
       const engawaDist = Math.hypot(st.engawaSeat.x * TILE - p.x, st.engawaSeat.y * TILE - p.y);
-      if (engawaDist < 40) add(engawaDist, 8, '坐緣廊', 'sit', () => this.sitScenic('engawa'));
+      if (engawaDist < 54) {
+        if (month.num === 2 && !s.setsubunDone) {
+          add(engawaDist, 11, '節分撒豆', 'sakura', () => this.doSetsubun(), undefined, undefined, st.engawaSeat.x * TILE, st.engawaSeat.y * TILE - 22, '2月節分行事（+30文）');
+        } else {
+          const restAmt = s.upgrades.tea_set ? 22 : 12;
+          add(engawaDist, 8, month.num === 9 ? '緣廊月見' : '坐緣廊', 'sit', () => this.sitScenic('engawa'), undefined, undefined, st.engawaSeat.x * TILE, st.engawaSeat.y * TILE - 20, s.dailyFlags.satScenic ? '古民家緣廊歇息' : `靜坐歇息 +${restAmt}體力`);
+        }
+      }
+
+      // Courtyard Flagpole Ceremonies (May Koinobori & July Tanabata Wish!)
+      const fpDist = Math.hypot(st.flagpole.x * TILE - p.x, st.flagpole.y * TILE - p.y);
+      if (fpDist < 50 && (month.num === 5 || month.num === 7)) {
+        if (month.num === 7) add(fpDist, 11, '七夕許願', 'bamboo', () => CF.UI.openTanabataWish(), undefined, undefined, st.flagpole.x * TILE, (st.flagpole.y - 1.5) * TILE, '掛五色短冊獲四季祝福');
+        else if (s.crafted.koinobori) add(fpDist, 11, '升鯉魚旗', 'koi', () => this.celebrateKoinobori(), undefined, undefined, st.flagpole.x * TILE, (st.flagpole.y - 1.5) * TILE, '5月端午鯉魚旗儀式');
+      }
+
+      // October Yard Leaf-Bonfire Yakiimo Roasting!
+      if (month.num === 10 && st.bonfire) {
+        const bfDist = Math.hypot(st.bonfire.x * TILE - p.x, st.bonfire.y * TILE - p.y);
+        if (bfDist < 52) add(bfDist, 12, '焚火烤地瓜', 'sweetpotato', () => this.roastAtBonfire(), undefined, undefined, st.bonfire.x * TILE, (st.bonfire.y - 0.8) * TILE, CF.State.getCount('sweetpotato') > 0 ? '烤金黃地瓜（耗2體力）' : '10月落葉焚火暖手');
+      }
+
+      // August Summer Festival Goldfish Scooping Yatai Stall!
+      if (month.num === 8 && st.festivalStall) {
+        const stDist = Math.hypot(st.festivalStall.x * TILE - p.x, st.festivalStall.y * TILE - p.y);
+        if (stDist < 62) add(stDist, 13, '撈金魚屋台', 'koi', () => CF.UI.openGoldfishGame(), undefined, undefined, st.festivalStall.x * TILE, (st.festivalStall.y - 1.8) * TILE, '15文・4體力（金魚すくい）');
+      }
 
       // Well
       const wellDist = Math.hypot(st.well.x * TILE - p.x, st.well.y * TILE - p.y);
       if (wellDist < 56) {
-        add(wellDist, 12, s.restorations.repair_well ? '打水' : '修古井', s.restorations.repair_well ? 'watering_can' : 'hammer', () => this.interactWell());
+        add(wellDist, 12, s.restorations.repair_well ? '打水' : '修古井', s.restorations.repair_well ? 'watering_can' : 'hammer', () => this.interactWell(), undefined, undefined, st.well.x * TILE, (st.well.y - 1.6) * TILE, s.restorations.repair_well ? `補滿水壺（${s.water}/${s.maxWater}）` : '需 2 杉木修繕古井');
       }
 
       // Koi Pond
       if (Math.abs(p.x - st.pond.x * TILE) < 95 && Math.abs(p.y - st.pond.y * TILE) < 76) {
-        if (!s.restorations.restore_pond) add(24, 10, '修池塘', 'hammer', () => this.interactPond());
-        else if (CF.State.getCount('koi_red') > 0 || CF.State.getCount('koi_gold') > 0) add(18, 12, '放流錦鯉', 'koi', () => this.releaseKoi());
-        else if (CF.State.getCount('koi_food') > 0) add(20, 11, '餵錦鯉', 'koi_food', () => this.feedKoi());
-        else add(28, 5, '賞錦鯉', 'koi', () => this.admirePond());
+        if (!s.restorations.restore_pond) add(24, 10, '修池塘', 'hammer', () => this.interactPond(), undefined, undefined, st.pond.x * TILE, (st.pond.y - 1.4) * TILE, '需 3 杉木＋2 溪石');
+        else if (CF.State.getCount('koi_red') > 0 || CF.State.getCount('koi_gold') > 0) add(18, 12, '放流錦鯉', 'koi', () => this.releaseKoi(), undefined, undefined, st.pond.x * TILE, (st.pond.y - 1.4) * TILE, `放養錦鯉入池（現有${s.pondKoi.length}尾）`);
+        else if (CF.State.getCount('koi_food') > 0) add(20, 11, '餵錦鯉', 'koi_food', () => this.feedKoi(), undefined, undefined, st.pond.x * TILE, (st.pond.y - 1.4) * TILE, '餵食錦鯉助其成長');
+        else add(28, 5, '賞錦鯉', 'koi', () => this.admirePond(), undefined, undefined, st.pond.x * TILE, (st.pond.y - 1.4) * TILE, `庭院錦鯉池（${s.pondKoi.length}尾）`);
       }
 
       // Broken Village Bridge
       if (!s.restorations.repair_bridge) {
         const brDist = Math.hypot(st.bridgeRepair.x * TILE - p.x, st.bridgeRepair.y * TILE - p.y);
-        if (brDist < 56) add(brDist, 13, '修村橋', 'hammer', () => this.repairBridge());
+        if (brDist < 56) add(brDist, 13, '修村橋', 'hammer', () => this.repairBridge(), undefined, undefined, st.bridgeRepair.x * TILE, (st.bridgeRepair.y - 0.6) * TILE, '需 3 杉木修通青葉村');
       }
 
       // Shrine & Temple Bell Tower
       const shrineDist = Math.hypot(st.shrine.x * TILE - p.x, (st.shrine.y + 0.8) * TILE - p.y);
-      if (shrineDist < 62) add(shrineDist, 12, s.omikujiDoneThisMonth ? '參拜' : '抽御神籤', 'shrine', () => this.interactShrine());
+      if (shrineDist < 62) add(shrineDist, 12, s.omikujiDoneThisMonth ? '參拜' : '抽御神籤', 'shrine', () => this.interactShrine(), undefined, undefined, st.shrine.x * TILE, (st.shrine.y - 2.2) * TILE, s.omikujiDoneThisMonth ? '山丘稻荷神社參拜' : '5文抽取本月御神籤');
 
       const bellDist = Math.hypot(st.bellTower.x * TILE - p.x, (st.bellTower.y + 0.9) * TILE - p.y);
-      if (bellDist < 58) add(bellDist, 12, '敲梵鐘', 'bell', () => this.ringTempleBell());
+      if (bellDist < 58) add(bellDist, 12, '敲梵鐘', 'bell', () => this.ringTempleBell(), undefined, undefined, st.bellTower.x * TILE, (st.bellTower.y - 2.0) * TILE, month.num === 12 ? `除夕梵鐘（${s.joyaStrikes || 0}/3響）` : '山丘古剎梵鐘');
 
       // Benches & Fishing Pier
       const benchDist = Math.hypot(st.bench.x * TILE - p.x, st.bench.y * TILE - p.y);
-      if (benchDist < 44) add(benchDist, 9, '賞櫻賞月', 'sit', () => this.sitScenic('bench'));
+      if (benchDist < 44) add(benchDist, 9, '賞櫻賞月', 'sit', () => this.sitScenic('bench'), undefined, undefined, (st.bench.x + 0.5) * TILE, (st.bench.y - 0.5) * TILE, '河畔櫻樹長椅');
 
       const festDist = Math.hypot(st.festivalBench.x * TILE - p.x, st.festivalBench.y * TILE - p.y);
-      if (festDist < 50) add(festDist, 11, month.num === 8 ? '放煙火' : '眺望', month.num === 8 ? 'firework' : 'sit', () => this.sitScenic('festival'));
+      if (festDist < 50) add(festDist, 11, month.num === 8 ? '放煙火' : '眺望', month.num === 8 ? 'firework' : 'sit', () => this.sitScenic('festival'), undefined, undefined, (st.festivalBench.x + 0.5) * TILE, (st.festivalBench.y - 0.5) * TILE, month.num === 8 ? '八月夏祭夜空煙火' : '南岸展望台長椅');
 
       const pierDist = Math.hypot(st.pier.x * TILE - p.x, st.pier.y * TILE - p.y);
-      if (pierDist < 48) add(pierDist, 12, '釣魚', 'fishing_rod', () => this.startFishing());
+      if (pierDist < 48) add(pierDist, 12, '釣魚', 'fishing_rod', () => this.startFishing(), undefined, undefined, st.pier.x * TILE, st.pier.y * TILE - 12, s.upgrades.bamboo_rod ? '名匠和竿垂釣（耗5體）' : '清溪垂釣（耗5體力）');
+
+      // Readable Village Signposts
+      if (CF.World.signposts) {
+        CF.World.signposts.forEach((sg) => {
+          const sgDist = Math.hypot((sg.x + 0.5) * TILE - p.x, (sg.y + 0.6) * TILE - p.y);
+          if (sgDist < 44) add(sgDist, 6, '讀路牌', 'book', () => CF.UI.openSignpost(sg), undefined, undefined, (sg.x + 0.5) * TILE, (sg.y - 0.6) * TILE, sg.title);
+        });
+      }
 
       // Farm Plot
       const offX = p.dir === 'left' ? -18 : p.dir === 'right' ? 18 : 0;
@@ -739,13 +915,13 @@ window.ChillFarmer = window.ChillFarmer || {};
       const plot = s.plots[`${ftx},${fty}`] || s.plots[`${Math.floor(p.x / TILE)},${Math.floor(p.y / TILE)}`];
       if (plot && !s.weeds.some((w) => !w.cleared && w.x === plot.x && w.y === plot.y)) {
         const info = this.getFarmActionInfo(plot);
-        if (info) add(18, 8, info.label, info.tool, () => this.interactFarmPlot(plot), plot.x, plot.y);
+        if (info) add(18, 8, info.label, info.tool, () => this.interactFarmPlot(plot), plot.x, plot.y, undefined, undefined, info.hint || '庭院農田作業');
       }
 
       // Quick eat dish if selected
       const slot = CF.UI.getSelectedSlot();
       if (slot && slot.type === 'item' && CF.ITEMS[slot.id].category === 'dish') {
-        add(34, 1, '食用', CF.ITEMS[slot.id].icon, () => CF.UI.eatItem(slot.id));
+        add(34, 1, '食用', CF.ITEMS[slot.id].icon, () => CF.UI.eatItem(slot.id), undefined, undefined, undefined, undefined, `${CF.ITEMS[slot.id].name} +${CF.ITEMS[slot.id].stamina}體力`);
       }
 
       if (!candidates.length) { s.activeTarget = null; return; }
@@ -756,14 +932,14 @@ window.ChillFarmer = window.ChillFarmer || {};
     getFarmActionInfo(plot) {
       if (plot.cropId) {
         const crop = CF.CROPS[plot.cropId];
-        if (plot.growth >= crop.days) return { label: `收成`, tool: crop.itemId === 'rice' ? 'sickle' : 'hand' };
-        if (!plot.watered) return { label: '澆水', tool: 'watering_can' };
+        if (plot.growth >= crop.days) return { label: `收成`, tool: crop.itemId === 'rice' ? 'sickle' : 'hand', hint: `收成 ${crop.name}` };
+        if (!plot.watered) return { label: '澆水', tool: 'watering_can', hint: `澆灌 ${crop.name}（${CF.State.data.water}/${CF.State.data.maxWater}）` };
         return null;
       }
-      if (!plot.tilled) return { label: '耕地', tool: 'hoe' };
+      if (!plot.tilled) return { label: '耕地', tool: 'hoe', hint: '翻土整地（耗4體力）' };
       const slot = CF.UI.getSelectedSlot();
       const seedId = (slot && slot.type === 'item' && CF.ITEMS[slot.id].category === 'seed') ? slot.id : this.findBestSeed();
-      if (seedId) return { label: '播種', tool: CF.ITEMS[seedId].icon };
+      if (seedId) return { label: '播種', tool: CF.ITEMS[seedId].icon, hint: `播種 ${CF.ITEMS[seedId].name}` };
       return null;
     },
 
@@ -779,10 +955,11 @@ window.ChillFarmer = window.ChillFarmer || {};
       if (t && t.action) t.action();
     },
 
-    // --- NPC Dialogues ---
+    // --- Reactive Seasonal & Festival NPC Dialogues ---
 
     talkVillageHead() {
       const s = CF.State.data;
+      const m = CF.MONTHS[s.monthIndex];
       if (s.storyStep === 0) {
         s.storyStep = 1;
         CF.State.save();
@@ -797,10 +974,16 @@ window.ChillFarmer = window.ChillFarmer || {};
         return;
       }
       const done = CF.RESTORATIONS.filter((r) => s.restorations[r.id]).length;
+      const seasonNote =
+        m.num === 8 ? '今晚夏祭廣場好不熱鬧啊！大夥全都聚來撈金魚、等著看夜空煙火呢！'
+        : m.num === 1 ? '新年快樂！我特地冒雪走上山丘陪大家一起初詣，願青葉村今年也五穀豐收！'
+        : s.weather === 'rain' ? '綿綿細雨正好滋潤農田，不必急著忙農活，泡杯綠茶聽聽雨聲也很愜意。'
+        : done >= 8 ? '古民家和青葉村都因你的細心打理煥然一新，大家逢人就誇你呢！'
+        : `現在是 ${m.num}月（${m.jp}），古民家整修得越來越有朝氣了（進度 ${done}/${CF.RESTORATIONS.length}）！`;
       CF.UI.openDialogue(
         'village_head',
         '青葉村村長',
-        `最近古民家整理得越來越有朝氣了呢！（目前整修進度 ${done}/${CF.RESTORATIONS.length}）若有完成山村振興委託，別忘了領取村裡的謝禮喔。`,
+        `${seasonNote} 有空別忘了打開「振興委託」領取村裡的謝禮喔！`,
         [
           { label: '查看振興委託與謝禮', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.openVillageQuests(); } },
           { label: '先告辭了', onClick: () => CF.UI.closeDialogue() }
@@ -809,11 +992,18 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     talkOldLady() {
-      const m = CF.MONTHS[CF.State.data.monthIndex];
+      const s = CF.State.data;
+      const m = CF.MONTHS[s.monthIndex];
+      const greeting =
+        m.num === 8 ? '夏祭的夜晚最需要一碗宇治黑糖刨冰啦！婆婆我把雜貨攤也搬來廣場擺囉！'
+        : s.weather === 'snow' ? '外頭下雪好冷呀，進來暖暖身子！白蘿蔔、味噌和職人銅製水壺我都備齊了喔！'
+        : m.season === 'spring' ? `春暖花開的 ${m.num}月（${m.jp}），草莓苗、越光稻苗和緣廊茶道茶具正熱賣呢！`
+        : m.season === 'autumn' ? `秋意正濃的 ${m.num}月（${m.jp}），紅薯種塊、大白菜和松樹盆栽都剛進貨喔！`
+        : `哎呀，是古民家的新鄰居呀！現在是 ${m.num}月（${m.jp}），當季種子、名匠竹製釣竿、茶具與和紙都備齊了，慢慢挑吧！`;
       CF.UI.openDialogue(
         'old_lady',
         '駄菓子屋婆婆',
-        `哎呀，是住進古民家的新鄰居呀！現在正是 ${m.num}月（${m.jp}），當季種子、捕蟲網、手漉和紙和江戶風鈴我都備齊了，慢慢挑吧！`,
+        greeting,
         [
           { label: '逛逛駄菓子屋', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.openShop('buy'); } },
           { label: '下次再來', onClick: () => CF.UI.closeDialogue() }
@@ -822,15 +1012,54 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     talkPeddler() {
+      const s = CF.State.data;
+      const m = CF.MONTHS[s.monthIndex];
+      const fishCount = Object.keys(s.fishRecords || {}).length;
+      const line =
+        m.num === 8 ? '夏祭人潮滿滿，正是採購鄉土特產的好時機！手邊有料理、甲蟲或寫真都可以高價交給我喔！'
+        : m.num === 1 ? '新的一年也要跑遍山村收購好貨！剛上神社祈完福，順便看看你有沒有新鮮冬作或公魚？'
+        : fishCount >= 3 ? `聽說你在清溪已經釣過 ${fishCount} 種魚啦？真有兩下子！農作、溪魚、柿乾和山野寫真我都公道收購喔！`
+        : `早安啊！${m.num}月（${m.jp}）的山村物產最受城裡人歡迎了，不論農作、溪魚、昆蟲或底片寫真，我都會高價收購喔！`;
       CF.UI.openDialogue(
         'peddler',
         '行商大叔',
-        '早安啊！不論是剛割下的農作、清溪釣起來的香魚、林間抓到的甲蟲，或是用底片拍下的山野寫真，我全都會用公道價收購喔！',
+        line,
         [
           { label: '出售行囊物產', primary: true, onClick: () => { CF.UI.closeDialogue(); CF.UI.openShop('sell'); } },
           { label: '再見', onClick: () => CF.UI.closeDialogue() }
         ]
       );
+    },
+
+    talkMiko() {
+      const s = CF.State.data;
+      const m = CF.MONTHS[s.monthIndex];
+      const lore =
+        m.num === 1 ? '新春平安，歡迎登上覆雪石階前來稻荷神社初詣。搖響拜殿鈴鐺、抽支御神籤，開啟溫柔的新一年吧。'
+        : m.num === 8 ? '今晚我特地從山上神社下來逛夏祭呢！撈金魚屋台的燈火和夜空煙火，真是青葉村最美的夏夜景色。'
+        : m.num === 12 ? '歲末寒雪已至，山丘鐘樓正靜待著十二月的三響除夕梵鐘。願鐘聲為古民家拂去一年辛勞。'
+        : s.weather === 'rain' ? '雨珠敲打鳥居的聲音格外寧靜。山中稻荷神一直守護著這座山谷與勤懇打理古民家的你喔。'
+        : `日安，我是守護山丘稻荷神社的巫女・楓。${m.num}月（${m.jp}）的山風很柔和，若務農累了，隨時可以上來歇口氣。`;
+
+      const choices = [];
+      if (!s.dailyFlags.mikoBlessed) {
+        choices.push({
+          label: '領受稻荷清淨祈福（+15體力）',
+          primary: true,
+          onClick: () => {
+            s.dailyFlags.mikoBlessed = true;
+            CF.State.recoverStamina(15);
+            CF.Audio.play('bell');
+            this.spawnBurst(s.player.x, s.player.y - 16, '#ffe58f', 16);
+            this.spawnFloatingText('巫女・楓 稻荷祈福 +15體力', s.player.x, s.player.y - 36, '#ffe58f');
+            CF.State.save();
+            CF.UI.closeDialogue();
+            CF.UI.toast('領受巫女・楓的稻荷御幣祈福，身心舒暢（+15體力）！');
+          }
+        });
+      }
+      choices.push({ label: '謝謝楓的關照', primary: !!s.dailyFlags.mikoBlessed, onClick: () => CF.UI.closeDialogue() });
+      CF.UI.openDialogue('miko', '稻荷神社巫女・楓', lore, choices);
     },
 
     // --- Tactile Chores (with animated tools & radial progress ring!) ---
@@ -900,46 +1129,128 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     catchBug(b) {
       const s = CF.State.data;
+      if (b.caught || b.fleeTimer > 0) return;
       if (!s.upgrades.bug_net) { CF.UI.toast('需要「竹柄捕蟲網」才能捕蟲（於駄菓子屋購買）'); return; }
       if (!CF.State.spendStamina(3)) return this.warnTired();
-      b.caught = true;
-      const it = CF.ITEMS[b.itemId];
-      CF.State.addItem(b.itemId, 1);
-      s.stats.bugsCaught += 1;
-      CF.Audio.play('net');
-      this.spawnBurst(b.x, b.y, '#ffe680', 14);
-      this.spawnFloatingText(`捕獲 ${it.name}！`, b.x, b.y - 12, '#fff29e');
-      if (CF.MONTHS[s.monthIndex].num === 7) CF.State.completeEvent('m07_tanabata');
-      CF.State.save();
+      this.startChore({
+        tool: 'bug_net', shortLabel: '揮網中', sfx: 'net', particleColor: '#ffe680',
+        tx: b.x, ty: b.y, duration: 0.42,
+        onComplete: () => {
+          if (b.caught) return;
+          b.caught = true;
+          const it = CF.ITEMS[b.itemId];
+          CF.State.addItem(b.itemId, 1);
+          s.stats.bugsCaught += 1;
+          this.spawnBurst(b.x, b.y, '#ffe680', 14);
+          this.spawnFloatingText(`捕獲 ${it.name}！`, b.x, b.y - 12, '#fff29e');
+          if (CF.MONTHS[s.monthIndex].num === 7) CF.State.completeEvent('m07_tanabata');
+          CF.State.save();
+        }
+      });
     },
 
     snapWildlife(w) {
       const s = CF.State.data;
       if (!s.crafted.camera) { CF.UI.toast('需先在土間木工作業台製作「復古底片相機」'); return; }
-      w.visible = false;
-      const it = CF.ITEMS[w.photoId];
-      CF.State.addItem(w.photoId, 1);
+      const spriteMap = {
+        photo_kingfisher: 'assets/wildlife_kingfisher.png',
+        photo_tanuki: 'assets/wildlife_tanuki.png',
+        photo_owl: 'assets/wildlife_owl.png'
+      };
+      CF.UI.openCameraViewfinder({
+        photoId: w.photoId,
+        name: w.name,
+        icon: 'photo',
+        spritePath: spriteMap[w.photoId],
+        wildlifeRef: w
+      });
+    },
+
+    completeCameraPhoto(subject, rating, perfect) {
+      const s = CF.State.data;
+      const month = CF.MONTHS[s.monthIndex];
+      if (subject.wildlifeRef) subject.wildlifeRef.visible = false;
+      const it = CF.ITEMS[subject.photoId];
+      CF.State.addItem(subject.photoId, 1);
       s.stats.photosTaken += 1;
+      if (!Array.isArray(s.photoAlbum)) s.photoAlbum = [];
+      s.photoAlbum.push({ id: subject.photoId, name: it.name, icon: it.icon, year: s.year, monthNum: month.num, rating });
+      if (s.photoAlbum.length > 48) s.photoAlbum = s.photoAlbum.slice(-48);
+      if (perfect) s.coins += 15;
       this.cameraFlash = 1.0;
       CF.Audio.play('shutter');
-      this.spawnFloatingText(`拍下 ${it.name}！`, w.x, w.y - 14, '#ffffff');
-      if (CF.MONTHS[s.monthIndex].num === 11) CF.State.completeEvent('m11_momiji');
+      this.spawnFloatingText(`${rating}！${it.name}${perfect ? ' +15文' : ''}`, s.player.x, s.player.y - 34, '#ffffff');
+      CF.UI.toast(`已收入寫真冊：${it.name}（${rating}${perfect ? '，特寫加獎 +15文' : ''}）`);
+      if (month.num === 11) CF.State.completeEvent('m11_momiji');
+      if (month.num === 6 && subject.photoId === 'photo_hydrangea') CF.State.completeEvent('m06_hydrangea');
       CF.State.save();
+      CF.UI.refreshHUD();
     },
 
     interactHydrangea() {
       const s = CF.State.data;
       if (s.crafted.camera) {
-        this.cameraFlash = 1.0;
-        CF.Audio.play('shutter');
-        CF.State.addItem('photo_hydrangea', 1);
-        CF.UI.toast('拍下了雨中盛開的「梅雨繡球寫真」');
-      } else {
-        CF.Audio.play('harvest');
-        CF.UI.toast('梅雨季的藍紫繡球花正悄悄盛開');
+        CF.UI.openCameraViewfinder({
+          photoId: 'photo_hydrangea',
+          name: '梅雨繡球花',
+          icon: 'photo',
+          spritePath: 'assets/prop_hydrangea_bloom.png'
+        });
+        return;
       }
+      CF.Audio.play('harvest');
+      CF.UI.toast('梅雨季的藍紫繡球花正悄悄盛開（帶上底片相機還能拍成寫真！）');
       if (CF.MONTHS[s.monthIndex].num === 6) CF.State.completeEvent('m06_hydrangea');
       CF.State.save();
+    },
+
+    doSetsubun() {
+      const s = CF.State.data;
+      s.setsubunDone = true;
+      CF.Audio.play('restore');
+      this.spawnBurst(s.player.x, s.player.y - 8, '#f5d98e', 24);
+      this.spawnFloatingText('鬼は外、福は内！節分招福', s.player.x, s.player.y - 36, '#ffe58f');
+      CF.UI.toast('二月節分撒豆驅邪完成！獲得新春福錢 +30 文');
+      s.coins += 30;
+      CF.State.completeEvent('m02_irori');
+      CF.State.save();
+      CF.UI.refreshHUD();
+    },
+
+    celebrateKoinobori() {
+      CF.Audio.play('restore');
+      this.spawnBurst(29.5 * TILE, 13.5 * TILE, '#69bfe8', 20);
+      this.spawnFloatingText('端午鯉魚旗迎風高揚！', 29.5 * TILE, 12.6 * TILE, '#fff2ad');
+      CF.State.completeEvent('m05_koinobori');
+      CF.State.save();
+    },
+
+    roastAtBonfire() {
+      const s = CF.State.data;
+      const hasSp = CF.State.getCount('sweetpotato') > 0;
+      if (hasSp && !CF.State.spendStamina(2)) return this.warnTired();
+      this.startChore({
+        tool: 'cook', shortLabel: '落葉烤地瓜', sfx: 'cook', particleColor: '#ff9d3b',
+        tx: 28.8 * TILE, ty: 16.4 * TILE, duration: 0.85,
+        onComplete: () => {
+          if (hasSp) {
+            CF.State.addItem('sweetpotato', -1);
+            CF.State.addItem('yakiimo', 1);
+            this.spawnFloatingText('香噴噴炭火烤地瓜！', 28.8 * TILE, 15.2 * TILE, '#ffd27d');
+            CF.UI.toast('用庭院落葉焚火烤出了熱呼呼的「炭火烤地瓜」！');
+          } else if (!s.dailyFlags.warmedBonfire) {
+            s.dailyFlags.warmedBonfire = true;
+            CF.State.recoverStamina(8);
+            this.spawnFloatingText('秋日落葉焚火暖手 +8體力', 28.8 * TILE, 15.2 * TILE, '#ffd27d');
+            CF.UI.toast('十月落葉焚火香氣撲鼻（帶著紅薯來還能直接烤出烤地瓜！）');
+          } else {
+            this.spawnFloatingText('焚火暖意融融（今日已取暖）', 28.8 * TILE, 15.2 * TILE, '#ffe3a8');
+            CF.UI.toast('帶著金黃地瓜來焚火堆即可現場烤出「炭火烤地瓜」！');
+          }
+          CF.State.completeEvent('m10_harvest');
+          CF.State.save();
+        }
+      });
     },
 
     interactFarmPlot(plot) {
@@ -954,10 +1265,15 @@ window.ChillFarmer = window.ChillFarmer || {};
             onComplete: () => {
               CF.State.addItem(crop.itemId, 1);
               s.stats.cropsHarvested += 1;
+              let bonusMsg = '';
+              if (s.tanabataWish === 'harvest' && Math.random() < 0.45) {
+                CF.State.addItem(crop.itemId, 1);
+                bonusMsg = '（七夕豐收＋1！）';
+              }
               plot.cropId = null; plot.growth = 0;
               this.shakeTimer = 0.1;
               this.spawnBurst(plot.x * TILE + 16, plot.y * TILE + 16, crop.color, 14);
-              this.spawnFloatingText(`收成 ${crop.name}！`, plot.x * TILE + 16, plot.y * TILE, '#fff099');
+              this.spawnFloatingText(`收成 ${crop.name}！${bonusMsg}`, plot.x * TILE + 16, plot.y * TILE, '#fff099');
               if (crop.itemId === 'rice') CF.UI.toast('收到帶殼稻穗！帶回土間石臼脫穀就能碾成白米');
               if (month.num === 10) CF.State.completeEvent('m10_harvest');
               CF.State.save();
@@ -1030,20 +1346,47 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     interactHearth() {
-      if (!CF.State.data.restorations.light_hearth) {
+      const s = CF.State.data;
+      if (!s.restorations.light_hearth) {
         if (CF.State.getCount('wood') < 2) { CF.UI.toast('點燃土間竈門需要 2 份杉木柴火'); return; }
         this.startChore({
           tool: 'cook', shortLabel: '生火中', sfx: 'cook', particleColor: '#ff9d3b',
           tx: 18.1 * TILE, ty: 10.4 * TILE, duration: 0.9,
           onComplete: () => {
             CF.State.addItem('wood', -2);
+            s.hearthFuel = Math.min(s.maxHearthFuel, Math.max(s.hearthFuel, 5));
             CF.State.completeRestoration('light_hearth');
             this.spawnBurst(18.1 * TILE, 10.4 * TILE, '#ffb74d', 20);
+            CF.UI.toast('竈門與圍爐裏燃起暖火！記得幫旁邊的水甕倒滿山泉就能烹煮熱食！');
           }
         });
         return;
       }
       CF.UI.openCooking();
+    },
+
+    interactWaterJar() {
+      const s = CF.State.data;
+      if (s.kamadoWater >= s.maxKamadoWater) {
+        CF.UI.toast(`土間水甕已裝滿山泉水（${s.kamadoWater}/${s.maxKamadoWater}），可直接至竈門料理！`);
+        return;
+      }
+      if (s.water <= 0) {
+        CF.UI.toast('水壺空了，請先到庭院古井汲水再倒入土間水甕');
+        return;
+      }
+      this.startChore({
+        tool: 'watering_can', shortLabel: '倒水中', sfx: 'water', particleColor: '#7ad6f5',
+        tx: 19.5 * TILE, ty: 10.4 * TILE, duration: 0.55,
+        onComplete: () => {
+          s.water = Math.max(0, s.water - 1);
+          s.kamadoWater = Math.min(s.maxKamadoWater, s.kamadoWater + 3);
+          s.kamadoWaterFilled = s.kamadoWater > 0;
+          this.spawnFloatingText(`水甕山泉 ${s.kamadoWater}/${s.maxKamadoWater}`, 19.5 * TILE, 9.6 * TILE, '#9ee8ff');
+          CF.UI.toast(`已將古井清泉倒入土間水甕（${s.kamadoWater}/${s.maxKamadoWater}）`);
+          CF.State.save();
+        }
+      });
     },
 
     interactWell() {
@@ -1109,9 +1452,16 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     admirePond() {
-      CF.State.recoverStamina(5);
+      const s = CF.State.data;
       CF.Audio.play('water');
-      this.spawnFloatingText('悠閒賞魚 +5體力', 26 * TILE, 17.5 * TILE, '#a8ecff');
+      if (!s.dailyFlags.admiredPond) {
+        s.dailyFlags.admiredPond = true;
+        CF.State.recoverStamina(5);
+        this.spawnFloatingText('悠閒賞魚 +5體力', 26 * TILE, 17.5 * TILE, '#a8ecff');
+        CF.State.save();
+      } else {
+        this.spawnFloatingText('錦鯉悠游（今日已歇息）', 26 * TILE, 17.5 * TILE, '#d6f4ff');
+      }
     },
 
     repairBridge() {
@@ -1131,7 +1481,7 @@ window.ChillFarmer = window.ChillFarmer || {};
     interactDog() {
       const s = CF.State.data;
       if (!s.dog.adopted) {
-        const treats = ['grilled_ayu', 'onigiri', 'ayu', 'carp', 'iwana'];
+        const treats = ['grilled_ayu', 'onigiri', 'yamame', 'ayu', 'carp', 'iwana', 'salmon', 'wakasagi'];
         const found = treats.find((id) => CF.State.getCount(id) > 0);
         if (!found) {
           CF.Audio.play('bark');
@@ -1149,9 +1499,15 @@ window.ChillFarmer = window.ChillFarmer || {};
       CF.Audio.play('bark');
       if (!s.dog.pettedToday) {
         s.dog.pettedToday = true;
-        s.dog.affection += 1;
+        s.dog.affection = Math.min(5, (s.dog.affection || 0) + 1);
         CF.State.recoverStamina(10);
-        this.spawnFloatingText('汪！+10體力', s.dog.x, s.dog.y - 24, '#ffb3c1');
+        if (s.dog.affection >= 3) {
+          CF.State.addItem('wood', 1);
+          this.spawnFloatingText('汪！小豆叼來 1 杉木 +10體力', s.dog.x, s.dog.y - 28, '#ffb3c1');
+          CF.UI.toast(`小豆親密度 ♥${s.dog.affection}/5！開心地叼來 1 份杉木柴火送你！`);
+        } else {
+          this.spawnFloatingText(`汪！♥${s.dog.affection} +10體力`, s.dog.x, s.dog.y - 24, '#ffb3c1');
+        }
       } else {
         this.spawnFloatingText('汪汪！', s.dog.x, s.dog.y - 24, '#ffb3c1');
       }
@@ -1162,21 +1518,33 @@ window.ChillFarmer = window.ChillFarmer || {};
     interactCat() {
       const s = CF.State.data;
       if (!s.cat.befriended) {
-        const treats = ['grilled_ayu', 'ayu', 'carp', 'iwana'];
+        const treats = ['grilled_ayu', 'yamame', 'ayu', 'carp', 'iwana', 'salmon', 'wakasagi'];
         const found = treats.find((id) => CF.State.getCount(id) > 0);
-        if (!found) { CF.Audio.play('meow'); CF.UI.toast('三花貓「小花」喵喵叫著想吃新鮮溪魚'); return; }
+        if (!found) {
+          CF.Audio.play('meow');
+          CF.UI.openDialogue('cat', '青葉村三花貓「小花」', '喵嗚～（三花貓歪著頭輕蹭你的褲腳，圓眼睛盯著清溪方向，看來很想吃新鮮溪魚或烤香魚呢！）');
+          return;
+        }
         CF.State.addItem(found, -1);
         s.cat.befriended = true;
+        s.cat.affection = 1;
         CF.Audio.play('meow');
         CF.State.completeRestoration('befriend_cat');
-        CF.UI.toast('小花吃得好滿足！下個月起牠就會來古民家緣廊打盹');
+        CF.UI.openDialogue('cat', '三花貓「小花」', `喵嗚～！（小花滿足地吃掉 ${CF.ITEMS[found].name}，開心地發出呼嚕聲！下個月起牠就會常來古民家緣廊散步打盹喔！）`);
         return;
       }
       CF.Audio.play('meow');
       if (!s.cat.pettedToday) {
         s.cat.pettedToday = true;
+        s.cat.affection = Math.min(5, (s.cat.affection || 0) + 1);
         CF.State.recoverStamina(8);
-        this.spawnFloatingText('喵～ +8體力', s.cat.x, s.cat.y - 22, '#ffd6e0');
+        if (s.cat.affection >= 3) {
+          s.coins += 20;
+          this.spawnFloatingText('喵～小花招財 +20文 +8體力', s.cat.x, s.cat.y - 26, '#ffd6e0');
+          CF.UI.toast(`小花親密度 ♥${s.cat.affection}/5！帶來了幸運招財 +20 文！`);
+        } else {
+          this.spawnFloatingText(`喵～ ♥${s.cat.affection} +8體力`, s.cat.x, s.cat.y - 22, '#ffd6e0');
+        }
       } else {
         this.spawnFloatingText('呼嚕呼嚕', s.cat.x, s.cat.y - 22, '#ffd6e0');
       }
@@ -1201,44 +1569,87 @@ window.ChillFarmer = window.ChillFarmer || {};
         CF.State.save();
         CF.UI.openOmikujiResult(pick);
       } else {
-        CF.State.recoverStamina(12);
-        this.spawnFloatingText('搖鈴參拜 +12體力', 6.8 * TILE, 5.5 * TILE, '#ffe794');
+        if (!s.dailyFlags.prayedShrine) {
+          s.dailyFlags.prayedShrine = true;
+          CF.State.recoverStamina(12);
+          this.spawnFloatingText('搖鈴參拜 +12體力', 6.8 * TILE, 5.5 * TILE, '#ffe794');
+        } else {
+          this.spawnFloatingText('虔誠參拜（今日已祈福）', 6.8 * TILE, 5.5 * TILE, '#fff3c4');
+        }
         CF.State.save();
       }
     },
 
     ringTempleBell() {
       const s = CF.State.data;
+      const month = CF.MONTHS[s.monthIndex];
       s.bellSwing = 1.6;
       this.shakeTimer = 0.22;
       CF.Audio.play('gong');
       this.spawnBurst(12.2 * TILE, 5.6 * TILE, '#ffe699', 18);
-      this.spawnFloatingText('嗡——除夕梵鐘迴盪山谷', 12.2 * TILE, 4.8 * TILE, '#fff3b8');
-      if (CF.MONTHS[s.monthIndex].num === 12) CF.State.completeEvent('m12_joya');
+      if (month.num === 12) {
+        s.joyaStrikes = Math.min(3, (s.joyaStrikes || 0) + 1);
+        const chants = ['', '一響除舊（1/3）…', '二響祈安（2/3）…', '三響迎春！除夕梵鐘祈願圓滿！'];
+        this.spawnFloatingText(chants[s.joyaStrikes], 12.2 * TILE, 4.8 * TILE, '#fff3b8');
+        if (s.joyaStrikes >= 3) {
+          if (CF.State.completeEvent('m12_joya')) {
+            s.coins += 50;
+            CF.UI.toast('除夕三響梵鐘圓滿！獲得迎春賀禮 +50 文');
+          }
+        } else {
+          CF.UI.toast(`除夕梵鐘第 ${s.joyaStrikes}/3 響，共敲滿 3 響完成歲末祈願！`);
+        }
+      } else {
+        this.spawnFloatingText('嗡——山丘梵鐘迴盪山谷', 12.2 * TILE, 4.8 * TILE, '#fff3b8');
+      }
       CF.State.save();
+      CF.UI.refreshHUD();
     },
 
     sitScenic(spot) {
       const s = CF.State.data;
       const month = CF.MONTHS[s.monthIndex];
+      // September Tsukimi requires evening moonrise — offer to wait peacefully until dusk if currently daytime!
+      if (month.num === 9 && s.timeMinutes < 960 && spot !== 'festival') {
+        CF.UI.openDialogue('village_head', '十五夜月見', '現在天色尚亮，十五夜的滿月會在傍晚升起並倒映在清溪上。要在緣廊泡壺茶、靜靜等到月出嗎？', [
+          {
+            label: '靜候滿月升起賞月', primary: true,
+            onClick: () => {
+              CF.UI.closeDialogue();
+              s.timeMinutes = 1110;
+              this.sitScenic(spot);
+            }
+          },
+          { label: '稍後再來', onClick: () => CF.UI.closeDialogue() }
+        ]);
+        return;
+      }
+
       s.player.sitting = true;
       s.player.dir = 'down';
-      CF.State.recoverStamina(12);
+      const canRecover = !s.dailyFlags.satScenic;
+      const recoverAmt = (spot === 'engawa' && s.upgrades.tea_set) ? 22 : 12;
+      if (canRecover) {
+        s.dailyFlags.satScenic = true;
+        CF.State.recoverStamina(recoverAmt);
+      }
+      const stamTag = canRecover ? ` +${recoverAmt}體力${spot === 'engawa' && s.upgrades.tea_set ? '（茶道香茗）' : ''}` : '（今日已歇息）';
       CF.Audio.play('harvest');
 
       if (spot === 'festival' && month.num === 8) {
         s.timeMinutes = Math.max(s.timeMinutes, 1140);
-        for (let i = 0; i < 4; i++) setTimeout(() => this.launchFirework(), i * 380);
+        for (let i = 0; i < 4; i++) this.scheduleTimeout(() => this.launchFirework(), i * 380);
         CF.State.completeEvent('m08_festival');
         CF.UI.toast('八月夏祭夜空煙火大會燦爛綻放！');
       } else if (month.num === 4) {
+        this.spawnBurst(s.player.x, s.player.y - 24, '#ffd1e3', 18);
         CF.State.completeEvent('m04_hanami');
-        this.spawnFloatingText('櫻花樹下花見 +12體力', s.player.x, s.player.y - 36, '#ffd1e3');
+        this.spawnFloatingText(`櫻花野餐花見${stamTag}`, s.player.x, s.player.y - 36, '#ffd1e3');
       } else if (month.num === 9) {
         CF.State.completeEvent('m09_tsukimi');
-        this.spawnFloatingText('十五夜賞月 +12體力', s.player.x, s.player.y - 36, '#fff2ad');
+        this.spawnFloatingText(`十五夜滿月月見${stamTag}`, s.player.x, s.player.y - 36, '#fff2ad');
       } else {
-        this.spawnFloatingText(`靜享${month.title} +12體力`, s.player.x, s.player.y - 36, '#d6ffbf');
+        this.spawnFloatingText(`靜享${month.title}${stamTag}`, s.player.x, s.player.y - 36, '#d6ffbf');
       }
       CF.State.save();
     },
@@ -1255,11 +1666,12 @@ window.ChillFarmer = window.ChillFarmer || {};
         biteTimer: 3.4,
         bobberX: 16.5 * TILE + (Math.random() * 14 - 7),
         bobberY: 26.5 * TILE,
-        zoneStart: 0.34 + Math.random() * 0.24,
-        zoneWidth: 0.26,
+        zoneStart: s.upgrades.bamboo_rod ? (0.30 + Math.random() * 0.22) : (0.34 + Math.random() * 0.24),
+        zoneWidth: s.upgrades.bamboo_rod ? 0.36 : 0.26,
         markerPos: 0.1, markerDir: 1
       };
       CF.Audio.play('cast');
+      CF.UI.updateActionFAB(null, null);
       CF.UI.updateFishingUI(s.fishing);
     },
 
@@ -1290,16 +1702,34 @@ window.ChillFarmer = window.ChillFarmer || {};
       if (!f || !f.active) return;
       if (f.state === 'waiting') { CF.UI.toast('等魚兒咬鉤再拉竿！'); this.cancelFishing(); return; }
       if (f.markerPos >= f.zoneStart && f.markerPos <= f.zoneStart + f.zoneWidth) {
-        const r = Math.random();
-        const fishId = r < 0.38 ? 'ayu' : r < 0.64 ? 'carp' : r < 0.80 ? 'iwana' : r < 0.93 ? 'koi_red' : 'koi_gold';
+        const month = CF.MONTHS[s.monthIndex];
+        const pool = (CF.SEASONAL_FISH && CF.SEASONAL_FISH[month.season]) || CF.SEASONAL_FISH.spring;
+        let totalW = 0;
+        const rareMult = (s.tanabataWish === 'fishing' ? 1.6 : 1) * (s.upgrades.bamboo_rod ? 1.45 : 1);
+        pool.forEach((e) => { totalW += (e.id === 'koi_red' || e.id === 'koi_gold') ? e.weight * rareMult : e.weight; });
+        let roll = Math.random() * totalW;
+        let fishId = pool[0].id;
+        for (let i = 0; i < pool.length; i++) {
+          const w = (pool[i].id === 'koi_red' || pool[i].id === 'koi_gold') ? pool[i].weight * rareMult : pool[i].weight;
+          roll -= w;
+          if (roll <= 0) { fishId = pool[i].id; break; }
+        }
         const item = CF.ITEMS[fishId];
+        const minCm = item.minCm || 16;
+        const maxCm = item.maxCm || 36;
+        const luckBoost = (s.tanabataWish === 'fishing' ? 0.18 : 0) + (s.upgrades.bamboo_rod ? 0.15 : 0);
+        const sizeCm = Number((minCm + Math.min(1, Math.random() + luckBoost) * (maxCm - minCm)).toFixed(1));
+        if (!s.fishRecords) s.fishRecords = {};
+        const isRecord = !s.fishRecords[fishId] || sizeCm > s.fishRecords[fishId];
+        if (isRecord) s.fishRecords[fishId] = sizeCm;
+
         CF.State.addItem(fishId, 1);
         s.stats.fishCaught += 1;
         CF.Audio.play('catch');
         this.shakeTimer = 0.16;
         this.spawnBurst(f.bobberX, f.bobberY, '#9ee8ff', 18);
-        this.spawnFloatingText(`釣到 ${item.name}！`, s.player.x, s.player.y - 36, '#9ee8ff');
-        CF.UI.toast(`釣起了一尾「${item.name}」！`);
+        this.spawnFloatingText(`釣到 ${item.name} ${sizeCm}cm！`, s.player.x, s.player.y - 36, '#9ee8ff');
+        CF.UI.toast(`釣起 ${sizeCm}cm 的「${item.name}」${isRecord ? '（新紀錄！）' : ''}`);
         CF.State.save();
       } else {
         CF.UI.toast('差一點點，看準綠區再收竿！');
@@ -1314,7 +1744,26 @@ window.ChillFarmer = window.ChillFarmer || {};
       CF.UI.renderQuickbar();
     },
 
+    sleepUntilNextDay() {
+      this.clearTimers();
+      CF.Audio.play('sleep');
+      this.fadeDir = 1;
+      this.fadeCallback = () => {
+        const res = CF.State.advanceDay();
+        const month = res.month;
+        const part = CF.DAY_PARTS[res.dayPart] || '上旬';
+        this.particles = [];
+        this.fireworks = [];
+        this.seedAmbientParticles();
+        this.snapCamera();
+        CF.UI.refreshHUD();
+        CF.UI.renderQuickbar();
+        CF.UI.toast(`早安！【第 ${CF.State.data.year} 年・${month.num}月 ${part}（${month.jp}）】${res.monthChanged ? month.title : '清新的一天'}`);
+      };
+    },
+
     sleepUntilNextMonth() {
+      this.clearTimers();
       CF.Audio.play('sleep');
       this.fadeDir = 1;
       this.fadeCallback = () => {
@@ -1472,12 +1921,14 @@ window.ChillFarmer = window.ChillFarmer || {};
       // Subtle Washi Nameplates ONLY above key NPCs & unfixed bridge (ZERO emojis!)
       if (this.started && !CF.UI.dialogueOpen) {
         const st = CF.World.stations;
-        const vhPos = s.storyStep < 2 ? { x: 20 * TILE + 16, y: 15.6 * TILE } : { x: st.villageHead.x * TILE, y: st.villageHead.y * TILE };
+        const npcs = CF.World.getNpcPositions(s);
         const labels = [
-          { text: '村長', x: vhPos.x, y: vhPos.y - 44 },
-          { text: '駄菓子屋婆婆', x: st.dagashiya.x * TILE, y: st.dagashiya.y * TILE - 44 },
-          { text: '行商大叔', x: st.peddler.x * TILE, y: st.peddler.y * TILE - 44 },
-          { text: s.dog.adopted ? '小豆' : '紙箱小柴犬', x: s.dog.x, y: s.dog.y - 26 }
+          { text: '村長', x: npcs.villageHead.x, y: npcs.villageHead.y - 44 },
+          { text: '駄菓子屋婆婆', x: npcs.oldLady.x, y: npcs.oldLady.y - 44 },
+          { text: '行商大叔', x: npcs.peddler.x, y: npcs.peddler.y - 44 },
+          { text: '巫女・楓', x: npcs.miko.x, y: npcs.miko.y - 44 },
+          { text: s.dog.adopted ? '小豆' : '紙箱小柴犬', x: s.dog.x, y: s.dog.y - (s.dog.adopted ? 40 : 38) },
+          { text: s.cat.befriended ? '小花' : '三花貓', x: s.cat.x, y: s.cat.y - 34 }
         ];
         if (!s.restorations.repair_bridge) {
           labels.push({ text: '斷裂木橋（需3杉木）', x: st.bridgeRepair.x * TILE, y: 24.4 * TILE });

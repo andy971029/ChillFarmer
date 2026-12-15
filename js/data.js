@@ -2,6 +2,7 @@ window.ChillFarmer = window.ChillFarmer || {};
 
 (function (CF) {
   CF.TILE = 32;
+  CF.DAY_PARTS = ['', '上旬', '中旬', '下旬'];
 
   // Authentic 12-Month Japanese Rural Calendar (starts in April / 卯月 Sakura season)
   CF.MONTHS = [
@@ -18,24 +19,24 @@ window.ChillFarmer = window.ChillFarmer || {};
       title: '節分・圍爐暖冬', weatherPool: ['snow', 'clear', 'cloudy'],
       grass: ['#cddae0', '#becdd6', '#e3edf2', '#9fb2bd'], dirt: ['#96816d', '#806c59'],
       water: ['#457894', '#34637a', '#d4ebf5'], particle: 'snow',
-      eventId: 'm02_irori', eventName: '2月・圍爐烹煮熱湯',
-      eventDesc: '二月寒冬在古民家竈門或圍爐裏烹煮熱呼呼的大根味噌湯或鹽烤香魚。'
+      eventId: 'm02_irori', eventName: '2月・節分撒豆與圍爐熱湯',
+      eventDesc: '二月寒冬在緣廊體驗「節分撒豆」驅邪招福，或在圍爐裏烹煮熱呼呼的大根味噌湯。'
     },
     {
       num: 3, jp: '彌生', season: 'spring', seasonName: '春', icon: 'sakura',
       title: '雛祭・早春萌芽', weatherPool: ['clear', 'clear', 'rain'],
       grass: ['#75a656', '#679949', '#88ba68', '#4f7d36'], dirt: ['#ba9468', '#9e784e'],
       water: ['#4694b5', '#347c9c', '#bce7f7'], particle: 'sakura',
-      eventId: 'm03_bamboo', eventName: '3月・早春竹林採春筍',
-      eventDesc: '三月雪融春暖，走進東側竹林採集冒出泥土的鮮嫩春筍。'
+      eventId: 'm03_bamboo', eventName: '3月・雛祭雛人形與採春筍',
+      eventDesc: '三月和室擺起華麗三層雛人形，走進東側竹林採集鮮嫩春筍迎接早春！'
     },
     {
       num: 4, jp: '卯月', season: 'spring', seasonName: '春', icon: 'sakura',
       title: '櫻吹雪・春日花見', weatherPool: ['clear', 'clear', 'rain'],
       grass: ['#6ea14f', '#609443', '#80b560', '#487530'], dirt: ['#bc9568', '#a17a50'],
       water: ['#4494b8', '#337d9e', '#c2ecfa'], particle: 'sakura',
-      eventId: 'm04_hanami', eventName: '4月・櫻花樹下花見',
-      eventDesc: '四月滿開櫻吹雪時，坐在古民家緣廊或河畔長椅靜靜賞櫻。'
+      eventId: 'm04_hanami', eventName: '4月・櫻花樹下花見野餐',
+      eventDesc: '四月櫻樹下鋪起緋紅花見野餐墊，坐上河畔長椅或緣廊伴隨櫻吹雪靜靜賞櫻。'
     },
     {
       num: 5, jp: '皐月', season: 'spring', seasonName: '春', icon: 'koi',
@@ -58,32 +59,32 @@ window.ChillFarmer = window.ChillFarmer || {};
       title: '七夕・風鈴與螢火', weatherPool: ['clear', 'clear', 'rain'],
       grass: ['#4b8c3f', '#3f7d34', '#5ca150', '#2e6125'], dirt: ['#b58c5c', '#997246'],
       water: ['#3589b3', '#277094', '#baf0ff'], particle: 'firefly',
-      eventId: 'm07_tanabata', eventName: '7月・七夕竹許願與捕蟬',
-      eventDesc: '七月在庭院立起七夕許願竹，或持捕蟲網於夏日樹林捕捉鳴蟬與甲蟲。'
+      eventId: 'm07_tanabata', eventName: '7月・七夕短冊許願與捕蟬',
+      eventDesc: '七月在庭院七夕竹掛上心願短冊（可選豐收／漁運／招財祝福），或捕捉夏日鳴蟬。'
     },
     {
       num: 8, jp: '葉月', season: 'summer', seasonName: '夏', icon: 'firework',
       title: '夏祭・夜空煙火大會', weatherPool: ['clear', 'clear', 'clear'],
       grass: ['#4c8a3d', '#407a32', '#5c9c4c', '#2e5e24'], dirt: ['#b88d5a', '#9c7344'],
       water: ['#3385b0', '#256c91', '#b8eeff'], particle: 'firefly',
-      eventId: 'm08_festival', eventName: '8月・夏祭屋台與夜空煙火',
-      eventDesc: '八月造訪南岸夏祭廣場賞燈，坐上展望台欣賞夜空綻放的煙火大會。'
+      eventId: 'm08_festival', eventName: '8月・夏祭撈金魚與夜空煙火',
+      eventDesc: '八月造訪南岸夏祭屋台遊玩「金魚すくい」撈金魚，並於展望台欣賞夜空煙火大會！'
     },
     {
       num: 9, jp: '長月', season: 'autumn', seasonName: '秋', icon: 'sleep',
       title: '十五夜・秋夜月見', weatherPool: ['clear', 'cloudy', 'clear'],
       grass: ['#899144', '#7a823a', '#9ca352', '#5f662b'], dirt: ['#ad8356', '#916a41'],
       water: ['#3e7b99', '#2e6580', '#c4e0ed'], particle: 'maple',
-      eventId: 'm09_tsukimi', eventName: '9月・十五夜賞月吃糰子',
-      eventDesc: '九月製作月見三色糰子，於緣廊或河畔長椅靜賞秋夜滿月倒影。'
+      eventId: 'm09_tsukimi', eventName: '9月・十五夜緣廊月見賞月',
+      eventDesc: '九月傍晚在緣廊月見糰子台靜賞滿月倒影（白天可選擇靜候月出），感受秋夜詩意。'
     },
     {
       num: 10, jp: '神無月', season: 'autumn', seasonName: '秋', icon: 'rice',
       title: '金秋豐收・炭烤地瓜', weatherPool: ['clear', 'clear', 'rain'],
       grass: ['#a18c43', '#8f7b37', '#b39d52', '#6e5e27'], dirt: ['#a67b4f', '#8a623b'],
       water: ['#417894', '#31627a', '#c4dce8'], particle: 'maple',
-      eventId: 'm10_harvest', eventName: '10月・秋收農作與烤地瓜',
-      eventDesc: '十月收成飽滿秋作，或在圍爐裏烤出香氣撲鼻的炭火烤地瓜。'
+      eventId: 'm10_harvest', eventName: '10月・秋收落葉焚火烤地瓜',
+      eventDesc: '十月收成秋作，或在庭院冒煙的落葉焚火堆中烤出香氣撲鼻的炭火烤地瓜！'
     },
     {
       num: 11, jp: '霜月', season: 'autumn', seasonName: '秋', icon: 'maple',
@@ -98,8 +99,8 @@ window.ChillFarmer = window.ChillFarmer || {};
       title: '大晦日・除夕梵鐘', weatherPool: ['snow', 'cloudy', 'snow'],
       grass: ['#cbd7de', '#bac8d1', '#e0ebf0', '#96a8b3'], dirt: ['#947f6b', '#7d6956'],
       water: ['#457591', '#356078', '#d8ebf5'], particle: 'snow',
-      eventId: 'm12_joya', eventName: '12月・敲響山丘除夕梵鐘',
-      eventDesc: '十二月歲末登上西北山丘鐘樓，敲響除夕梵鐘祈願來年平安。'
+      eventId: 'm12_joya', eventName: '12月・除夕三響梵鐘祈願',
+      eventDesc: '十二月歲末登上西北山丘鐘樓，敲響三聲莊嚴除夕梵鐘（除舊・祈安・迎春）！'
     }
   ];
 
@@ -121,7 +122,7 @@ window.ChillFarmer = window.ChillFarmer || {};
 
   CF.ITEMS = {
     // Seeds
-    seed_daikon: { id: 'seed_daikon', name: '白蘿蔔種子', icon: 'seed', category: 'seed', cropId: 'daikon', buy: 15, sell: 5, seasons: ['spring', 'autumn', 'winter'], desc: '日式燉菜必備的白蘿蔔，澆水隔月成熟。' },
+    seed_daikon: { id: 'seed_daikon', name: '白蘿蔔種子', icon: 'seed', category: 'seed', cropId: 'daikon', buy: 15, sell: 5, seasons: ['spring', 'autumn', 'winter'], desc: '日式燉菜必備的白蘿蔔，澆水隔日成熟。' },
     seed_rice: { id: 'seed_rice', name: '越光稻苗', icon: 'rice', category: 'seed', cropId: 'rice', buy: 22, sell: 8, seasons: ['spring', 'summer', 'autumn'], desc: '收成稻穗後可在土間石臼脫穀成白米！' },
     seed_strawberry: { id: 'seed_strawberry', name: '草莓苗', icon: 'strawberry', category: 'seed', cropId: 'strawberry', buy: 26, sell: 10, seasons: ['spring'], desc: '春季限定的香甜完熟草莓。' },
     seed_cucumber: { id: 'seed_cucumber', name: '小黃瓜種子', icon: 'cucumber', category: 'seed', cropId: 'cucumber', buy: 20, sell: 7, seasons: ['summer'], desc: '盛夏脆爽解暑的小黃瓜。' },
@@ -156,12 +157,15 @@ window.ChillFarmer = window.ChillFarmer || {};
     soba_flour: { id: 'soba_flour', name: '手打蕎麥粉', icon: 'washi', category: 'ingredient', buy: 24, sell: 9, desc: '製作除夕跨年蕎麥麵的香氣原料。' },
     koi_food: { id: 'koi_food', name: '錦鯉飼料', icon: 'koi_food', category: 'ingredient', buy: 15, sell: 5, desc: '撒進池塘餵養錦鯉，讓錦鯉越長越華麗！' },
 
-    // Fish
-    ayu: { id: 'ayu', name: '清溪香魚', icon: 'fish', category: 'fish', sell: 58, stamina: 15, desc: '清澈山溪名產，圍爐鹽烤香氣四溢。' },
-    iwana: { id: 'iwana', name: '山溪岩魚', icon: 'fish', category: 'fish', sell: 78, stamina: 18, desc: '棲息於溪谷上游的珍貴溪魚。' },
-    carp: { id: 'carp', name: '川鯉', icon: 'fish', category: 'fish', sell: 66, stamina: 16, desc: '活力充沛的溪流大鯉魚。' },
-    koi_red: { id: 'koi_red', name: '紅白錦鯉', icon: 'koi', category: 'fish', sell: 150, desc: '可放流到修好的庭院池塘中細心養育！' },
-    koi_gold: { id: 'koi_gold', name: '黃金錦鯉', icon: 'koi', category: 'fish', sell: 195, desc: '罕見閃耀金鱗的錦鯉，放流池塘格外耀眼！' },
+    // Seasonal Fish (with realistic cm size ranges!)
+    yamame: { id: 'yamame', name: '清溪山女魚', icon: 'fish', category: 'fish', sell: 72, stamina: 16, minCm: 18, maxCm: 34, desc: '春日清流中閃耀朱點斑紋的溪流女王。' },
+    ayu: { id: 'ayu', name: '清溪香魚', icon: 'fish', category: 'fish', sell: 58, stamina: 15, minCm: 15, maxCm: 28, desc: '清澈山溪名產，圍爐鹽烤香氣四溢。' },
+    iwana: { id: 'iwana', name: '山溪岩魚', icon: 'fish', category: 'fish', sell: 78, stamina: 18, minCm: 22, maxCm: 42, desc: '棲息於溪谷上游的珍貴溪魚。' },
+    carp: { id: 'carp', name: '川鯉', icon: 'fish', category: 'fish', sell: 66, stamina: 16, minCm: 32, maxCm: 64, desc: '活力充沛的溪流大鯉魚。' },
+    salmon: { id: 'salmon', name: '溯溪秋鮭', icon: 'fish', category: 'fish', sell: 110, stamina: 24, minCm: 44, maxCm: 78, desc: '秋季溯游回清溪的肥美大秋鮭！' },
+    wakasagi: { id: 'wakasagi', name: '寒冬公魚', icon: 'fish', category: 'fish', sell: 64, stamina: 14, minCm: 8, maxCm: 16, desc: '冬日冰涼溪水中成群游動的銀亮小魚。' },
+    koi_red: { id: 'koi_red', name: '紅白錦鯉', icon: 'koi', category: 'fish', sell: 150, minCm: 28, maxCm: 52, desc: '可放流到修好的庭院池塘中細心養育！' },
+    koi_gold: { id: 'koi_gold', name: '黃金錦鯉', icon: 'koi', category: 'fish', sell: 195, minCm: 30, maxCm: 58, desc: '罕見閃耀金鱗的錦鯉，放流池塘格外耀眼！' },
 
     // Bugs
     bug_butterfly: { id: 'bug_butterfly', name: '紋白蝶', icon: 'bug', category: 'bug', sell: 38, desc: '春日穿梭花草間的潔白蝴蝶。' },
@@ -183,7 +187,10 @@ window.ChillFarmer = window.ChillFarmer || {};
     yakiimo: { id: 'yakiimo', name: '炭火烤地瓜', icon: 'sweetpotato', category: 'dish', sell: 128, stamina: 55, desc: '埋在圍爐餘燼中慢烤的蜜香地瓜（+55體力）。' },
     dango: { id: 'dango', name: '月見三色糰子', icon: 'dango', category: 'dish', sell: 145, stamina: 52, desc: '賞櫻與十五夜賞月必備的軟糯和菓子（+52體力）。' },
     toshikoshi_soba: { id: 'toshikoshi_soba', name: '跨年熱蕎麥麵', icon: 'soup', category: 'dish', sell: 165, stamina: 68, desc: '歲末祈求長壽平安的手打熱蕎麥（+68體力）。' },
-    green_tea: { id: 'green_tea', name: '炭焙熱綠茶', icon: 'tea_cup', category: 'dish', sell: 75, stamina: 36, desc: '引古井清泉沖泡的清香熱茶（+36體力）。' }
+    green_tea: { id: 'green_tea', name: '炭焙熱綠茶', icon: 'tea_cup', category: 'dish', sell: 75, stamina: 36, desc: '引古井清泉沖泡的清香熱茶（+36體力）。' },
+    dried_persimmon: { id: 'dried_persimmon', name: '緣廊吊るし柿', icon: 'persimmon', category: 'dish', sell: 92, stamina: 42, desc: '掛在古民家緣廊吹著山風日曬而成的霜糖甜柿乾（+42體力）。' },
+    sakura_mochi: { id: 'sakura_mochi', name: '櫻葉櫻餅', icon: 'sakura', category: 'dish', sell: 135, stamina: 50, desc: '鹽漬櫻葉裹著淡粉紅糯米與蜜餡的春日茶點（+50體力）。' },
+    ozoni: { id: 'ozoni', name: '新春雜煮年糕湯', icon: 'soup', category: 'dish', sell: 160, stamina: 66, desc: '白蘿蔔、赤味噌與軟糯年糕慢燉的正月賀歲暖湯（+66體力）。' }
   };
 
   CF.CROPS = {
@@ -197,14 +204,16 @@ window.ChillFarmer = window.ChillFarmer || {};
   };
 
   CF.COOK_RECIPES = [
-    { id: 'onigiri', output: 'onigiri', name: '手捏鹽飯糰', ingredients: { white_rice: 1 }, desc: '用脫穀後的越光白米捏出溫熱飯糰（+48體力）。' },
-    { id: 'miso_soup', output: 'miso_soup', name: '大根味噌湯', ingredients: { daikon: 1, miso: 1 }, desc: '白蘿蔔與赤味噌慢燉暖胃湯品（+56體力）。' },
-    { id: 'grilled_ayu', output: 'grilled_ayu', name: '圍爐鹽烤香魚', ingredients: { ayu: 1 }, desc: '圍爐炭火慢烤清溪香魚（+54體力）。' },
-    { id: 'green_tea', output: 'green_tea', name: '炭焙熱綠茶', ingredients: { tea_leaf: 1 }, desc: '在竈門炒焙山野茶葉沖泡（+36體力）。' },
-    { id: 'kakigori', output: 'kakigori', name: '宇治黑糖刨冰', ingredients: { sugar: 1, tea_leaf: 1 }, desc: '夏日沁涼的宇治抹茶黑糖刨冰（+48體力）。' },
-    { id: 'yakiimo', output: 'yakiimo', name: '炭火烤地瓜', ingredients: { sweetpotato: 1 }, desc: '圍爐餘燼慢烤的香甜烤地瓜（+55體力）。' },
-    { id: 'dango', output: 'dango', name: '月見三色糰子', ingredients: { white_rice: 1, sugar: 1 }, desc: '軟糯香甜的花見與賞月和菓子（+52體力）。' },
-    { id: 'toshikoshi_soba', output: 'toshikoshi_soba', name: '跨年熱蕎麥麵', ingredients: { soba_flour: 1, mushroom: 1 }, desc: '除夕夜必吃的暖心手打蕎麥（+68體力）。' }
+    { id: 'onigiri', output: 'onigiri', name: '手捏鹽飯糰', needsWater: true, ingredients: { white_rice: 1 }, desc: '用土間水甕山泉炊煮越光白米現捏（+48體力）。' },
+    { id: 'miso_soup', output: 'miso_soup', name: '大根味噌湯', needsWater: true, ingredients: { daikon: 1, miso: 1 }, desc: '白蘿蔔與赤味噌於竈門慢燉暖胃湯品（+56體力）。' },
+    { id: 'grilled_ayu', output: 'grilled_ayu', name: '圍爐鹽烤香魚', needsWater: false, ingredients: { ayu: 1 }, desc: '圍爐炭火慢烤清溪香魚（+54體力）。' },
+    { id: 'green_tea', output: 'green_tea', name: '炭焙熱綠茶', needsWater: true, ingredients: { tea_leaf: 1 }, desc: '引古井清泉於竈門炒焙山野茶葉（+36體力）。' },
+    { id: 'kakigori', output: 'kakigori', name: '宇治黑糖刨冰', needsWater: true, ingredients: { sugar: 1, tea_leaf: 1 }, desc: '盛夏沁涼的宇治抹茶黑糖刨冰（+48體力）。' },
+    { id: 'yakiimo', output: 'yakiimo', name: '炭火烤地瓜', needsWater: false, ingredients: { sweetpotato: 1 }, desc: '圍爐餘燼慢烤的香甜烤地瓜（+55體力）。' },
+    { id: 'dango', output: 'dango', name: '月見三色糰子', needsWater: true, ingredients: { white_rice: 1, sugar: 1 }, desc: '軟糯香甜的花見與賞月和菓子（+52體力）。' },
+    { id: 'sakura_mochi', output: 'sakura_mochi', name: '櫻葉櫻餅', needsWater: true, ingredients: { white_rice: 1, sugar: 1 }, desc: '包裹鹽漬櫻葉與甘甜黑糖蜜的春日和菓子（+50體力）。' },
+    { id: 'ozoni', output: 'ozoni', name: '新春雜煮年糕湯', needsWater: true, ingredients: { white_rice: 1, daikon: 1, miso: 1 }, desc: '正月必備的豐盛白蘿蔔年糕暖湯（+66體力）。' },
+    { id: 'toshikoshi_soba', output: 'toshikoshi_soba', name: '跨年熱蕎麥麵', needsWater: true, ingredients: { soba_flour: 1, mushroom: 1 }, desc: '除夕夜必吃的暖心手打熱蕎麥（+68體力）。' }
   ];
 
   CF.CRAFT_RECIPES = [
@@ -234,7 +243,11 @@ window.ChillFarmer = window.ChillFarmer || {};
     { type: 'upgrade', id: 'bug_net', name: '竹柄捕蟲網', icon: 'bug_net', price: 55, desc: '可捕捉四季蝴蝶、夏日鳴蟬、獨角仙與赤蜻蜓。' },
     { type: 'upgrade', id: 'windchime', name: '江戶玻璃風鈴', icon: 'bell', price: 85, desc: '掛在緣廊下，微風吹拂時叮噹清脆作響。' },
     { type: 'upgrade', id: 'kotatsu', name: '和式暖桌與蜜柑', icon: 'cook', price: 135, desc: '擺在榻榻米和室內的冬日療癒暖桌。' },
-    { type: 'upgrade', id: 'lanterns', name: '石燈籠點燈油火', icon: 'sun', price: 110, desc: '夜幕低垂時，庭院與神社石燈籠透出溫暖光芒。' }
+    { type: 'upgrade', id: 'lanterns', name: '石燈籠點燈油火', icon: 'sun', price: 110, desc: '夜幕低垂時，庭院與神社石燈籠透出溫暖光芒。' },
+    { type: 'upgrade', id: 'copper_can', name: '職人銅製水壺', icon: 'watering_can', price: 160, desc: '手工鍛造的大容量銅壺，將儲水量倍增至 12 格！' },
+    { type: 'upgrade', id: 'bamboo_rod', name: '名匠竹製釣竿', icon: 'fishing_rod', price: 180, desc: '輕巧柔韌的和竿，大幅加寬釣魚綠區並提升稀魚與大魚機率！' },
+    { type: 'upgrade', id: 'tea_set', name: '緣廊茶道茶具', icon: 'tea_cup', price: 145, desc: '於古民家緣廊擺設手繪陶茶組，每日靜坐緣廊恢復量提升至 +22 體力！' },
+    { type: 'upgrade', id: 'garden_bonsai', name: '枯山水松樹盆栽', icon: 'pine', price: 210, desc: '於庭院錦鯉池畔擺置職人手修青松盆栽，增添山居雅致風韻。' }
   ];
 
   CF.RESTORATIONS = [
@@ -248,6 +261,31 @@ window.ChillFarmer = window.ChillFarmer || {};
     { id: 'repair_bridge', name: '修復通往青葉村的木橋', icon: 'hammer', desc: '用 3 杉木修好南側斷橋，解鎖駄菓子屋、行商與村長家！' },
     { id: 'restore_shrine', name: '整理山丘稻荷神社', icon: 'shrine', desc: '走上西北石階穿過雙鳥居參拜山丘稻荷神社。' },
     { id: 'befriend_cat', name: '收服青葉村三花貓「小花」', icon: 'cat', desc: '過橋去村莊餵食三花貓，牠便會常來古民家緣廊作伴！' }
+  ];
+
+  CF.SEASONAL_FISH = {
+    spring: [
+      { id: 'yamame', weight: 34 }, { id: 'ayu', weight: 28 }, { id: 'carp', weight: 18 },
+      { id: 'iwana', weight: 10 }, { id: 'koi_red', weight: 7 }, { id: 'koi_gold', weight: 3 }
+    ],
+    summer: [
+      { id: 'ayu', weight: 40 }, { id: 'carp', weight: 22 }, { id: 'iwana', weight: 18 },
+      { id: 'koi_red', weight: 13 }, { id: 'koi_gold', weight: 7 }
+    ],
+    autumn: [
+      { id: 'salmon', weight: 36 }, { id: 'carp', weight: 24 }, { id: 'iwana', weight: 20 },
+      { id: 'ayu', weight: 10 }, { id: 'koi_red', weight: 7 }, { id: 'koi_gold', weight: 3 }
+    ],
+    winter: [
+      { id: 'wakasagi', weight: 44 }, { id: 'iwana', weight: 26 }, { id: 'carp', weight: 18 },
+      { id: 'koi_red', weight: 8 }, { id: 'koi_gold', weight: 4 }
+    ]
+  };
+
+  CF.TANABATA_WISHES = [
+    { id: 'harvest', title: '祈願五穀豐收', color: '#8ad47b', desc: '七月起農田收成時有機會額外多收 1 份作物！', bonusCoins: 20 },
+    { id: 'fishing', title: '祈願清溪滿載', color: '#69bfe8', desc: '溪釣更容易釣起大體型名魚與珍貴錦鯉！', bonusCoins: 20 },
+    { id: 'prosper', title: '祈願青葉村安康', color: '#f27999', desc: '獲得星辰祝福與 65 文夏祭零用錢！', bonusCoins: 65 }
   ];
 
   CF.OMIKUJI = [

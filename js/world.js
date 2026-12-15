@@ -45,10 +45,15 @@ window.ChillFarmer = window.ChillFarmer || {};
     fill(0, 2, 1, 15, T.CLIFF);
     fill(15, 2, MAP_W - 1, 3, T.CLIFF);
 
-    // 1. NW Hilltop Inari Shrine & Temple Bell Courtyard
-    fill(3, 2, 14, 8, T.GRASS);
+    // 1. NW Hilltop Inari Shrine & Temple Bell Courtyard (with continuous Ishigaki stone terrace lip!)
+    fill(2, 2, 14, 8, T.GRASS);
     fill(4, 5, 13, 8, T.SHRINE_FLOOR);
+    // Natural stone retaining wall along the hilltop southern drop-off flanking the stairway
+    fill(2, 9, 6, 9, T.CLIFF);
+    fill(10, 9, 15, 9, T.CLIFF);
+    // Stone stairway from shrine down to homestead dirt road (y: 9..14) + paved landing
     fill(7, 9, 9, 14, T.STONE_STEP);
+    fill(6, 15, 10, 15, T.PATH);
 
     // 2. Kominka Farmhouse Footprint (interior is rendered by kominka_interior.png!)
     fill(16, 7, 26, 14, T.HOUSE_FLOOR);
@@ -122,10 +127,12 @@ window.ChillFarmer = window.ChillFarmer || {};
       irori: { x: 23.0, y: 11.4, name: '和室圍爐裏' },
       futon: { x: 24.9, y: 10.8, name: '和式床鋪' },
       engawaSeat: { x: 23.2, y: 13.7, name: '古民家緣廊' },
+      dryingRack: { x: 19.6, y: 13.6, name: '緣廊吊柿架' },
       houseRepair: { x: 21.3, y: 13.8, name: '古民家障子與屋頂' },
       well: { x: 21.5, y: 18.0, name: '庭院古井' },
       pond: { x: 26.0, y: 18.5, name: '庭院錦鯉池' },
       flagpole: { x: 29.5, y: 14.5, name: '庭院旗桿' },
+      bonfire: { x: 28.8, y: 16.4, name: '秋日落葉焚火堆' },
       hydrangea: { x: 11.5, y: 18.5, name: '梅雨繡球花叢' },
       shrine: { x: 6.8, y: 6.4, name: '山丘稻荷神社' },
       bellTower: { x: 12.2, y: 6.5, name: '山丘除夕梵鐘' },
@@ -137,8 +144,17 @@ window.ChillFarmer = window.ChillFarmer || {};
       dagashiya: { x: 17.5, y: 32.5, name: '駄菓子屋婆婆' },
       peddler: { x: 26.2, y: 31.6, name: '行商大叔' },
       villageHead: { x: 30.5, y: 32.5, name: '青葉村村長' },
+      miko: { x: 9.2, y: 6.9, name: '稻荷神社巫女・楓' },
+      festivalStall: { x: 39.5, y: 32.8, name: '夏祭撈金魚屋台' },
       festivalBench: { x: 39.5, y: 35.0, name: '夏祭煙火展望台' }
     };
+
+    const signposts = [
+      { id: 'sg_shrine', x: 10.6, y: 14.4, title: '山道指引牌', text: '↑ 稻荷神社・山丘除夕梵鐘（沿石階登頂）\n→ 古民家庭院與和室緣廊' },
+      { id: 'sg_bamboo', x: 32.5, y: 14.4, title: '東山林道指引牌', text: '→ 東山竹林與神木林（春季採春筍、秋季採香菇與柿子）\n← 古民家與庭院古井' },
+      { id: 'sg_river', x: 19.3, y: 21.3, title: '清溪河畔指引牌', text: '← 清溪釣魚木棧道（四季溪魚與錦鯉）\n↓ 青葉村木橋（修橋後通往駄菓子屋與村長家）' },
+      { id: 'sg_village', x: 25.4, y: 29.4, title: '青葉村廣場指引牌', text: '← 駄菓子屋婆婆（種子、食材、捕蟲網與風鈴）\n→ 村長家、行商大叔與八月夏祭煙火廣場' }
+    ];
 
     const lanterns = [
       { x: 6, y: 8.2 },
@@ -185,7 +201,38 @@ window.ChillFarmer = window.ChillFarmer || {};
       return false;
     }
 
-    return { tiles, trees, stations, lanterns, isSolidTile };
+    // Dynamic seasonal & festival NPC schedule (August Summer Festival Plaza, January Hatsumode Shrine!)
+    function getNpcPositions(state) {
+      const T = CF.TILE;
+      const month = CF.MONTHS[state ? state.monthIndex : 3] || CF.MONTHS[3];
+      if (month.num === 8) {
+        return {
+          oldLady: { x: 36.6 * T, y: 32.2 * T },
+          villageHead: { x: 36.8 * T, y: 34.6 * T },
+          peddler: { x: 42.5 * T, y: 32.4 * T },
+          miko: { x: 42.4 * T, y: 34.8 * T }
+        };
+      }
+      if (month.num === 1) {
+        return {
+          villageHead: { x: 4.5 * T, y: 7.7 * T },
+          oldLady: { x: stations.dagashiya.x * T, y: stations.dagashiya.y * T },
+          peddler: { x: 10.9 * T, y: 8.1 * T },
+          miko: { x: stations.miko.x * T, y: stations.miko.y * T }
+        };
+      }
+      const vhPos = state && state.storyStep < 2
+        ? { x: 20.5 * T, y: 15.6 * T }
+        : { x: stations.villageHead.x * T, y: stations.villageHead.y * T };
+      return {
+        villageHead: vhPos,
+        oldLady: { x: stations.dagashiya.x * T, y: stations.dagashiya.y * T },
+        peddler: { x: stations.peddler.x * T, y: stations.peddler.y * T },
+        miko: { x: stations.miko.x * T, y: stations.miko.y * T }
+      };
+    }
+
+    return { tiles, trees, stations, signposts, lanterns, isSolidTile, getNpcPositions };
   }
 
   CF.World = createWorldData();

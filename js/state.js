@@ -13,8 +13,8 @@ window.ChillFarmer = window.ChillFarmer || {};
       { id: 'w6', x: 19, y: 18, cleared: false },
       { id: 'w7', x: 15, y: 16, cleared: false },
       { id: 'w8', x: 18, y: 16, cleared: false },
-      { id: 'ws1', x: 8, y: 11, cleared: false, shrine: true },
-      { id: 'ws2', x: 8, y: 10, cleared: false, shrine: true }
+      { id: 'ws1', x: 4, y: 13, cleared: false, shrine: true },
+      { id: 'ws2', x: 11, y: 13, cleared: false, shrine: true }
     ];
   }
 
@@ -109,9 +109,10 @@ window.ChillFarmer = window.ChillFarmer || {};
     const T = CF.TILE;
 
     return {
-      version: 3,
+      version: 6,
       year: 1,
       monthIndex: startMonthIndex,
+      dayPart: 1, // 1 = 上旬, 2 = 中旬, 3 = 下旬 (3 days per month so multi-day crops mature in-season!)
       weather: 'clear',
       timeMinutes: 420,
       coins: 150,
@@ -120,6 +121,12 @@ window.ChillFarmer = window.ChillFarmer || {};
       water: 6,
       maxWater: 6,
       kamadoWaterFilled: false,
+      kamadoWater: 0,
+      maxKamadoWater: 6,
+      hearthFuel: 0,
+      maxHearthFuel: 8,
+      dryingRack: { drying: 0, ready: 0 },
+      dailyFlags: { admiredPond: false, satScenic: false, prayedShrine: false, warmedBonfire: false, wonFestivalKoi: false, mikoBlessed: false },
       storyStep: 0, // 0: intro not greeted by Village Head yet, 1: greeted, 2+: moved to village
       selectedQuickIndex: 0,
       player: {
@@ -186,10 +193,19 @@ window.ChillFarmer = window.ChillFarmer || {};
         bug_net: false,
         windchime: false,
         kotatsu: false,
-        lanterns: false
+        lanterns: false,
+        copper_can: false,
+        bamboo_rod: false,
+        tea_set: false,
+        garden_bonsai: false
       },
       eventsCompleted: {},
       villageRewardsClaimed: {},
+      fishRecords: {},
+      photoAlbum: [],
+      joyaStrikes: 0,
+      tanabataWish: null,
+      setsubunDone: false,
       omikujiDoneThisMonth: false,
       discovered: { wood: true, stone: true, onigiri: true },
       stats: {
@@ -203,6 +219,31 @@ window.ChillFarmer = window.ChillFarmer || {};
       activeChore: null,
       fishing: { active: false }
     };
+  }
+
+  function isPlainObject(v) {
+    return v && typeof v === 'object' && !Array.isArray(v);
+  }
+
+  const FORBIDDEN_KEYS = { __proto__: true, constructor: true, prototype: true };
+
+  function deepMerge(base, saved) {
+    if (!isPlainObject(base) || !isPlainObject(saved)) return base;
+    const out = Object.assign({}, base);
+    Object.keys(saved).forEach((k) => {
+      if (FORBIDDEN_KEYS[k] || !Object.prototype.hasOwnProperty.call(saved, k)) return;
+      const sv = saved[k];
+      if (sv === undefined || sv === null) return;
+      const bv = base[k];
+      if (isPlainObject(bv)) {
+        if (isPlainObject(sv)) out[k] = deepMerge(bv, sv);
+      } else if (Array.isArray(bv)) {
+        if (Array.isArray(sv)) out[k] = sv.slice();
+      } else if (bv === null || bv === undefined || typeof sv === typeof bv) {
+        out[k] = sv;
+      }
+    });
+    return out;
   }
 
   const State = {
@@ -220,14 +261,73 @@ window.ChillFarmer = window.ChillFarmer || {};
         const raw = localStorage.getItem(SAVE_KEY);
         if (!raw) return this.newGame();
         const parsed = JSON.parse(raw);
-        if (!parsed || parsed.version !== 3) return this.newGame();
+        if (!isPlainObject(parsed)) return this.newGame();
         const fresh = createNewState();
-        this.data = Object.assign(fresh, parsed);
-        this.data.roofAlpha = 1;
-        this.data.bellSwing = 0;
-        this.data.activeTarget = null;
-        this.data.activeChore = null;
-        this.data.fishing = { active: false };
+        // Recursive deep-merge preserves player progress across schema updates while backfilling new keys!
+        const merged = deepMerge(fresh, parsed);
+        merged.version = fresh.version;
+        if (!Number.isInteger(merged.monthIndex) || merged.monthIndex < 0 || merged.monthIndex >= CF.MONTHS.length) {
+          merged.monthIndex = fresh.monthIndex;
+        }
+        if (!Number.isInteger(merged.dayPart) || merged.dayPart < 1 || merged.dayPart > 3) {
+          merged.dayPart = 1;
+        }
+        // Migrate legacy v3 (or unversioned) saves that already lit the hearth so players immediately have starter fuel & water
+        if ((!parsed.version || parsed.version < 4) && merged.restorations.light_hearth) {
+          if (merged.hearthFuel <= 0) merged.hearthFuel = 5;
+          if (merged.kamadoWater <= 0) { merged.kamadoWater = 4; merged.kamadoWaterFilled = true; }
+        }
+        merged.kamadoWaterFilled = merged.kamadoWater > 0;
+        merged.maxWater = merged.upgrades && merged.upgrades.copper_can ? 12 : 6;
+        if (merged.water > merged.maxWater) merged.water = merged.maxWater;
+        // Inventory & plots should keep saved user counts/crop progress rather than merging starter defaults back in
+        if (isPlainObject(parsed.inventory)) {
+          const cleanInv = {};
+          Object.keys(parsed.inventory).forEach((id) => {
+            const n = parsed.inventory[id];
+            if (!FORBIDDEN_KEYS[id] && typeof n === 'number' && Number.isFinite(n) && n > 0) cleanInv[id] = Math.floor(n);
+          });
+          merged.inventory = cleanInv;
+        }
+        if (isPlainObject(parsed.plots)) {
+          const nextPlots = Object.assign({}, fresh.plots);
+          Object.keys(parsed.plots).forEach((k) => {
+            if (!FORBIDDEN_KEYS[k] && nextPlots[k] && isPlainObject(parsed.plots[k])) {
+              nextPlots[k] = deepMerge(nextPlots[k], parsed.plots[k]);
+              if (parsed.plots[k].cropId === null || typeof parsed.plots[k].cropId === 'string') {
+                nextPlots[k].cropId = parsed.plots[k].cropId;
+              }
+            }
+          });
+          merged.plots = nextPlots;
+        }
+        // Sanitize legacy shrine weeds that used to overlap stone steps or stair-base lanterns
+        if (Array.isArray(merged.weeds)) {
+          merged.weeds.forEach((w) => {
+            if (!isPlainObject(w)) return;
+            if (w.id === 'ws1' && ((w.x === 8 && w.y === 11) || (w.x === 6 && w.y === 14))) { w.x = 4; w.y = 13; }
+            if (w.id === 'ws2' && ((w.x === 8 && w.y === 10) || (w.x === 10 && w.y === 14))) { w.x = 11; w.y = 13; }
+          });
+        }
+        merged.roofAlpha = 1;
+        merged.bellSwing = 0;
+        merged.activeTarget = null;
+        merged.activeChore = null;
+        merged.fishing = { active: false };
+        // Anti-stuck spawn rescue: if a saved player overlaps any solid tile, nudge onto safe open floor!
+        if (CF.World && merged.player) {
+          const r = 8;
+          const px = merged.player.x, py = merged.player.y;
+          const pts = [[px - r, py], [px + r, py], [px - r, py + 7], [px + r, py + 7]];
+          const stuck = pts.some(([cx, cy]) => CF.World.isSolidTile(Math.floor(cx / CF.TILE), Math.floor(cy / CF.TILE), merged));
+          if (stuck) {
+            const hr = CF.HOUSE_RECT;
+            const inHouse = px >= hr.x1 * CF.TILE && px <= (hr.x2 + 1) * CF.TILE && py >= hr.y1 * CF.TILE && py <= (hr.y2 + 1) * CF.TILE;
+            merged.player.x = (inHouse ? 24.7 : 21.2) * CF.TILE;
+            merged.player.y = (inHouse ? 11.4 : 16.0) * CF.TILE;
+          }
+        }
+        this.data = merged;
         return this.data;
       } catch (e) {
         return this.newGame();
@@ -290,11 +390,18 @@ window.ChillFarmer = window.ChillFarmer || {};
       return false;
     },
 
-    advanceMonth() {
+    advanceDay() {
       const s = this.data;
-      s.monthIndex = (s.monthIndex + 1) % CF.MONTHS.length;
-      if (s.monthIndex === 0) s.year += 1;
-      if (s.storyStep < 2) s.storyStep = 2; // Village Head returns to his village house from Month 2 onward
+      let monthChanged = false;
+      if (s.dayPart < 3) {
+        s.dayPart += 1;
+      } else {
+        s.dayPart = 1;
+        s.monthIndex = (s.monthIndex + 1) % CF.MONTHS.length;
+        if (s.monthIndex === 0) s.year += 1;
+        monthChanged = true;
+      }
+      if (monthChanged && s.storyStep < 2) s.storyStep = 2;
 
       const month = CF.MONTHS[s.monthIndex];
       s.weather = pickWeather(month);
@@ -302,7 +409,13 @@ window.ChillFarmer = window.ChillFarmer || {};
       s.stamina = s.maxStamina;
       s.dog.pettedToday = false;
       s.cat.pettedToday = false;
-      s.omikujiDoneThisMonth = false;
+      s.dailyFlags = { admiredPond: false, satScenic: false, prayedShrine: false, warmedBonfire: false, wonFestivalKoi: false, mikoBlessed: false };
+
+      // Persimmons hanging on the sunny Engawa finish drying overnight!
+      if (s.dryingRack && s.dryingRack.drying > 0) {
+        s.dryingRack.ready += s.dryingRack.drying;
+        s.dryingRack.drying = 0;
+      }
 
       const raining = s.weather === 'rain';
       Object.values(s.plots).forEach((p) => {
@@ -313,24 +426,46 @@ window.ChillFarmer = window.ChillFarmer || {};
         p.watered = raining && p.tilled;
       });
 
-      s.logs.forEach((l) => { if (l.chopped && Math.random() < 0.8) l.chopped = false; });
-      s.forage = spawnMonthlyForage(month);
-      s.bugs = spawnMonthlyBugs(month);
-      s.wildlife = spawnWildlife();
+      s.logs.forEach((l) => { if (l.chopped && Math.random() < (monthChanged ? 0.8 : 0.45)) l.chopped = false; });
 
-      if (s.cat.befriended) {
-        s.cat.x = 24.4 * CF.TILE;
-        s.cat.y = 13.8 * CF.TILE;
+      if (monthChanged) {
+        s.omikujiDoneThisMonth = false;
+        if (s.monthIndex === 0) {
+          s.joyaStrikes = 0;
+          s.setsubunDone = false;
+          s.tanabataWish = null;
+        }
+        s.forage = spawnMonthlyForage(month);
+        s.bugs = spawnMonthlyBugs(month);
+        s.wildlife = spawnWildlife();
+        if (s.cat.befriended) {
+          s.cat.x = 24.4 * CF.TILE;
+          s.cat.y = 13.8 * CF.TILE;
+        }
       }
       if (month.num === 5 && s.crafted.koinobori) this.completeEvent('m05_koinobori');
+      if (month.num === 7 && s.crafted.tanabata) this.completeEvent('m07_tanabata');
 
-      s.player.x = 24.2 * CF.TILE;
-      s.player.y = 11.2 * CF.TILE;
+      // Wake up cleanly on open Tatami right beside the Futon (well clear of solid Irori at tile 23,11!)
+      s.player.x = 24.7 * CF.TILE;
+      s.player.y = 11.4 * CF.TILE;
       s.player.dir = 'down';
       s.player.sitting = false;
 
       this.save();
-      return month;
+      return { month, dayPart: s.dayPart, monthChanged };
+    },
+
+    advanceMonth() {
+      const s = this.data;
+      const startMonth = s.monthIndex;
+      let res = this.advanceDay();
+      let safety = 0;
+      while (s.monthIndex === startMonth && safety < 4) {
+        res = this.advanceDay();
+        safety++;
+      }
+      return res.month;
     },
 
     getNextObjective() {

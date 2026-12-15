@@ -442,14 +442,13 @@ def build_bridge_and_pier():
                 ppx[x, ph - 1] = (int(r * 0.56), int(g * 0.53), int(b * 0.50), 255)
                 r0, g0, b0, _ = ppx[x, 0]
                 ppx[x, 0] = (min(255, int(r0 * 1.07)), min(255, int(g0 * 1.06)), min(255, int(b0 * 1.04)), 255)
-            # Splintered ragged wooden edges on broken bridge!
-            if not repaired and (y == 63 or y == 74 or y == 118):
-                for x in range(14, 52):
-                    if rng.random() < 0.42:
-                        cut_h = rng.randint(4, ph)
-                        yrange = range(ph - cut_h, ph) if y < 100 else range(0, cut_h)
-                        for yy in yrange:
-                            ppx[x, yy] = (0, 0, 0, 0)
+            # Clean jagged broken timber break ONLY at the gap edge (y=74 is top edge of gap, y=118 is bottom edge!)
+            if not repaired and (y == 74 or y == 118):
+                for x in range(18, 48):
+                    step = (x * 7) % 5
+                    yrange = range(ph - 2 - (step % 3), ph) if y == 74 else range(0, 2 + (step % 3))
+                    for yy in yrange:
+                        ppx[x, yy] = (0, 0, 0, 0)
             im.alpha_composite(plank, (9, y))
             y += ph
             idx += 1
@@ -738,6 +737,178 @@ def build_contact_sheet():
     print("Saved", out_path)
 
 
+def build_signpost_and_well_broken():
+    # 1. Pre-bake weathered/unrepaired stone_well_broken.png (eliminates per-frame ctx.filter!)
+    well_im = Image.open(os.path.join(OUT_DIR, "stone_well.png")).convert("RGBA")
+    rgb = well_im.convert("RGB")
+    rgb = ImageEnhance.Color(rgb).enhance(0.55)
+    rgb = ImageEnhance.Brightness(rgb).enhance(0.84)
+    broken = rgb.convert("RGBA")
+    broken.putalpha(well_im.getchannel("A"))
+    broken.save(os.path.join(OUT_DIR, "stone_well_broken.png"), optimize=True)
+
+    # 2. Add subtle carved Japanese brush-stroke lettering onto prop_signpost.png (not blank wood!)
+    sp_path = os.path.join(OUT_DIR, "prop_signpost.png")
+    if os.path.exists(sp_path):
+        sp = Image.open(sp_path).convert("RGBA")
+        w, h = sp.size
+        d = ImageDraw.Draw(sp)
+        ink = (82, 56, 36, 210)
+        # Two crisp subtle horizontal carved script lines + directional arrow notch inside signboard
+        y1 = int(h * 0.34)
+        y2 = int(h * 0.46)
+        x0 = int(w * 0.27)
+        x1 = int(w * 0.72)
+        d.line([(x0, y1), (x0 + 5, y1)], fill=ink, width=1)
+        d.line([(x0 + 7, y1), (x1, y1)], fill=ink, width=1)
+        d.line([(x0 + 2, y2), (x0 + 8, y2)], fill=ink, width=1)
+        d.line([(x0 + 10, y2), (x1 - 2, y2)], fill=ink, width=1)
+        sp.save(sp_path, optimize=True)
+    print("Built stone_well_broken.png & carved prop_signpost.png")
+
+
+def build_m2_kominka_props():
+    sw_w, sw_h = stone_well.size
+    stone_patch = stone_well.crop((int(sw_w * 0.30), int(sw_h * 0.72), int(sw_w * 0.68), int(sw_h * 0.87))).convert("RGBA")
+
+    # 1. prop_stone_mill.png (34x34) — Traditional Japanese granite Ishiusu (脫穀石臼)
+    sm = Image.new("RGBA", (34, 34), (0, 0, 0, 0))
+    # Lower stone base cylinder
+    base_m = Image.new("L", (34, 34), 0)
+    bd = ImageDraw.Draw(base_m)
+    bd.ellipse([4, 16, 28, 30], fill=255)
+    bd.rectangle([4, 14, 28, 24], fill=255)
+    st_low = ImageEnhance.Brightness(stone_patch.resize((34, 34), Image.Resampling.LANCZOS)).enhance(0.84)
+    sm.paste(st_low, (0, 0), base_m)
+    # Upper rotating granite wheel
+    top_m = Image.new("L", (34, 34), 0)
+    td = ImageDraw.Draw(top_m)
+    td.ellipse([5, 6, 27, 19], fill=255)
+    td.rectangle([5, 11, 27, 17], fill=255)
+    st_hi = ImageEnhance.Brightness(stone_patch.resize((34, 34), Image.Resampling.LANCZOS)).enhance(1.06)
+    sm.paste(st_hi, (0, 0), top_m)
+    d = ImageDraw.Draw(sm)
+    # Stone seam & milled white-rice dust rim
+    d.arc([5, 13, 27, 23], 15, 165, fill=(238, 230, 210, 220), width=2)
+    d.ellipse([6, 7, 26, 17], outline=(98, 94, 86, 220), width=1)
+    # Center grain hopper hole with golden paddy rice
+    d.ellipse([13, 10, 19, 14], fill=(64, 58, 52, 255))
+    d.ellipse([14, 11, 18, 13], fill=(224, 184, 78, 255))
+    # Side wooden turning handle peg
+    d.rectangle([25, 4, 29, 14], fill=(138, 92, 54, 255), outline=WARM_OUTLINE)
+    d.rectangle([26, 5, 28, 9], fill=(176, 126, 78, 255))
+    add_subtle_outline(harden_alpha(sm, 120), STONE_OUTLINE).save(os.path.join(OUT_DIR, "prop_stone_mill.png"), optimize=True)
+
+    # 2. prop_shimenawa.png (48x24) — Sacred braided straw New Year Shimenawa with white shide & daidai orange!
+    sh = Image.new("RGBA", (48, 24), (0, 0, 0, 0))
+    d = ImageDraw.Draw(sh)
+    # Tapered thick braided straw rope arch
+    d.polygon([(4, 7), (14, 4), (34, 4), (44, 7), (42, 11), (32, 13), (16, 13), (6, 11)], fill=(192, 152, 78, 255))
+    d.polygon([(8, 6), (24, 5), (40, 6), (34, 9), (14, 9)], fill=(224, 188, 108, 255))
+    for rx in range(10, 39, 5):
+        d.line([(rx, 5), (rx - 2, 12)], fill=(132, 98, 46, 220), width=1)
+    # Pine sprigs tucked behind rope
+    d.polygon([(14, 3), (20, 1), (22, 6)], fill=(62, 118, 54, 255))
+    d.polygon([(34, 3), (28, 1), (26, 6)], fill=(62, 118, 54, 255))
+    # 4 crisp white zigzag paper Shide streamers
+    for sx in (11, 18, 28, 35):
+        d.polygon([(sx, 11), (sx + 3, 11), (sx + 1, 16), (sx + 4, 16), (sx + 2, 21), (sx - 1, 21), (sx + 1, 16), (sx - 1, 15)], fill=(248, 244, 232, 255))
+    # Center Daidai bitter orange
+    d.ellipse([21, 7, 27, 13], fill=(234, 124, 38, 255))
+    d.point([(23, 9), (24, 9)], fill=(255, 192, 110, 255))
+    add_subtle_outline(sh, WARM_OUTLINE).save(os.path.join(OUT_DIR, "prop_shimenawa.png"), optimize=True)
+
+    # 3. prop_kotatsu.png (48x38) — Cozy Japanese Tatami Kotatsu with crimson quilt & bowl of tangerines!
+    kt = Image.new("RGBA", (48, 38), (0, 0, 0, 0))
+    d = ImageDraw.Draw(kt)
+    # Puffy quilted blanket skirt
+    d.rounded_rectangle([3, 7, 45, 35], radius=8, fill=(166, 56, 46, 255))
+    d.rounded_rectangle([5, 9, 43, 31], radius=6, fill=(194, 74, 58, 255))
+    # Subtle woven kimono check pattern on blanket hem
+    for gx in range(8, 42, 6):
+        d.line([(gx, 28), (gx, 34)], fill=(136, 42, 34, 180), width=1)
+    d.line([(6, 31), (42, 31)], fill=(224, 178, 112, 160), width=1)
+    # Warm cedar wood tabletop using PURE_ENGAWA!
+    top_tex = PURE_ENGAWA.crop((60, 10, 340, 52)).resize((30, 19), Image.Resampling.LANCZOS)
+    tmask = Image.new("L", (30, 19), 0)
+    ImageDraw.Draw(tmask).rounded_rectangle([0, 0, 29, 18], radius=3, fill=255)
+    kt.paste(top_tex, (9, 8), tmask)
+    d.rounded_rectangle([9, 8, 38, 26], radius=3, outline=WARM_OUTLINE, width=1)
+    # Ceramic tray + 3 bright winter tangerines (mikan) + teacup!
+    d.ellipse([18, 13, 30, 22], fill=(238, 232, 214, 255), outline=(146, 134, 114, 220))
+    for mx, my in [(20, 15), (24, 14), (23, 17)]:
+        d.ellipse([mx, my, mx + 4, my + 4], fill=(238, 136, 36, 255))
+        d.point([(mx + 1, my + 1)], fill=(255, 206, 118, 255))
+    d.ellipse([12, 16, 16, 20], fill=(78, 116, 84, 255), outline=WARM_OUTLINE)
+    add_subtle_outline(kt, WARM_OUTLINE).save(os.path.join(OUT_DIR, "prop_kotatsu.png"), optimize=True)
+
+    # 4. prop_shishi_odoshi.png (34x30) — Mossy stone garden basin + emerald bamboo water clapper!
+    so = Image.new("RGBA", (34, 30), (0, 0, 0, 0))
+    bm = Image.new("L", (34, 30), 0)
+    ImageDraw.Draw(bm).ellipse([5, 14, 29, 27], fill=255)
+    so.paste(stone_patch.resize((34, 30), Image.Resampling.LANCZOS), (0, 0), bm)
+    d = ImageDraw.Draw(so)
+    d.ellipse([9, 17, 25, 24], fill=(64, 144, 168, 255))
+    d.ellipse([11, 18, 22, 22], fill=(102, 178, 198, 255))
+    # Bamboo support posts + angled rocking bamboo tube
+    d.rectangle([16, 6, 19, 19], fill=(82, 136, 58, 255), outline=LEAF_OUTLINE)
+    d.polygon([(6, 12), (24, 5), (26, 9), (8, 16)], fill=(106, 168, 72, 255))
+    d.line([(7, 13), (24, 6)], fill=(154, 206, 108, 220), width=1)
+    # Trickling spring water spout
+    d.rectangle([24, 2, 29, 8], fill=(78, 132, 54, 255))
+    d.line([(24, 7), (22, 12)], fill=(166, 228, 244, 220), width=1)
+    add_subtle_outline(so, WARM_OUTLINE).save(os.path.join(OUT_DIR, "prop_shishi_odoshi.png"), optimize=True)
+
+    # 5. prop_dust.png (28x20) — Soft shaded 16-bit Kominka dust bunny / cobweb mound
+    du = Image.new("RGBA", (28, 20), (0, 0, 0, 0))
+    d = ImageDraw.Draw(du)
+    d.ellipse([3, 7, 25, 18], fill=(124, 114, 102, 255))
+    d.ellipse([6, 4, 20, 15], fill=(152, 142, 128, 255))
+    d.ellipse([11, 6, 23, 16], fill=(140, 130, 116, 255))
+    d.ellipse([9, 6, 16, 11], fill=(182, 174, 160, 255))
+    d.point([(7, 13), (18, 12), (14, 8)], fill=(208, 200, 186, 255))
+    add_subtle_outline(du, (78, 70, 62, 210)).save(os.path.join(OUT_DIR, "prop_dust.png"), optimize=True)
+
+    # 6. prop_drying_rack.png (fresh orange persimmons) & prop_drying_rack_ready.png (frosted amber dried persimmons!)
+    for ready in (False, True):
+        dr = Image.new("RGBA", (42, 34), (0, 0, 0, 0))
+        d = ImageDraw.Draw(dr)
+        # Bamboo horizontal pole & twin cedar posts
+        d.rectangle([4, 6, 7, 31], fill=(116, 78, 46, 255), outline=WARM_OUTLINE)
+        d.rectangle([35, 6, 38, 31], fill=(116, 78, 46, 255), outline=WARM_OUTLINE)
+        d.rectangle([2, 7, 40, 11], fill=(104, 152, 68, 255), outline=LEAF_OUTLINE)
+        d.line([(3, 8), (39, 8)], fill=(150, 198, 102, 220), width=1)
+        # 4 hanging hemp cords with persimmons!
+        col_main = (156, 76, 32, 255) if ready else (232, 116, 38, 255)
+        col_hi = (242, 232, 216, 220) if ready else (252, 186, 98, 255)  # sugar frost when ready!
+        for idx, hx in enumerate((11, 18, 25, 32)):
+            d.line([(hx, 11), (hx, 25)], fill=(196, 174, 124, 230), width=1)
+            for py in (14 + (idx % 2) * 2, 22 + ((idx + 1) % 2) * 2):
+                d.ellipse([hx - 3, py, hx + 3, py + 6], fill=col_main, outline=WARM_OUTLINE)
+                d.point([(hx - 1, py + 2), (hx, py + 2)], fill=col_hi)
+        fname = "prop_drying_rack_ready.png" if ready else "prop_drying_rack.png"
+        add_subtle_outline(dr, WARM_OUTLINE).save(os.path.join(OUT_DIR, fname), optimize=True)
+
+    # 7. Pre-bake honest unlit kominka_interior_cold.png (cold grey ash & charred wood in Irori pit before Milestone 4!)
+    ki = Image.open(os.path.join(OUT_DIR, "kominka_interior.png")).convert("RGBA")
+    ki_cold = ki.copy()
+    kw, kh = ki_cold.size
+    kpx = ki_cold.load()
+    # Inside the Tatami Irori pit (rel x: 0.675..0.775, rel y: 0.555..0.635), quench all glowing orange/yellow/red fire pixels into cold ash & dark charcoal!
+    for y in range(int(kh * 0.555), int(kh * 0.635)):
+        for x in range(int(kw * 0.675), int(kw * 0.775)):
+            r, g, b, a = kpx[x, y]
+            if a < 100:
+                continue
+            # Detect warm fire glow / orange flames / red embers / bright hearth illumination
+            if r > b + 28 and r > 115:
+                lum = int((r * 0.25 + g * 0.45 + b * 0.30) * 0.55)
+                kpx[x, y] = (max(48, min(112, lum + 6)), max(46, min(108, lum + 4)), max(44, min(104, lum)), a)
+    ki_cold.save(os.path.join(OUT_DIR, "kominka_interior_cold.png"), optimize=True)
+
+    print("Built M2 Kominka props (stone_mill, shimenawa, kotatsu, shishi_odoshi, dust, drying_rack, kominka_interior_cold)")
+
+
 if __name__ == "__main__":
     build_firewood()
     build_mossy_rock()
@@ -747,4 +918,6 @@ if __name__ == "__main__":
     build_bridge_and_pier()
     build_remaining_props()
     build_wildlife_and_forage()
+    build_signpost_and_well_broken()
+    build_m2_kominka_props()
     build_contact_sheet()
