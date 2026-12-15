@@ -225,6 +225,50 @@ window.ChillFarmer = window.ChillFarmer || {};
     { id: 'craft_camera', flag: 'camera', name: '復古底片相機', icon: 'camera', req: { wood: 2, stone: 1 }, desc: '可拍攝翠鳥、山林狸貓、夜梟與六月繡球花！' }
   ];
 
+  // Progressive Kominka Interior Renovation & Furnishing System (upgradable step-by-step inside the dedicated house scene!)
+  CF.HOME_UPGRADES = [
+    {
+      id: 'tier_2', kind: 'tier', targetTier: 2, name: '翻新古民家屋瓦、障子與榻榻米（Lv.2）',
+      icon: 'hammer', coins: 0, req: { wood: 2, washi_paper: 1 },
+      desc: '全面修繕外觀破洞屋瓦並翻新屋內榻榻米與和紙障子，同步完成整修里程碑！'
+    },
+    {
+      id: 'tier_3', kind: 'tier', targetTier: 3, reqTier: 2, name: '擴建職人雅居與絹織床鋪（Lv.3）',
+      icon: 'sleep', coins: 180, req: { wood: 4, stone: 2, washi_paper: 2 },
+      desc: '換上全新藺草榻榻米、緋紅絹織高級床鋪與暖光紙燈，體力上限永久提升至 120！'
+    },
+    {
+      id: 'big_kamado', kind: 'home', flag: 'big_kamado', name: '職人雙口銅蓋大竈',
+      icon: 'cook', coins: 120, req: { wood: 3, stone: 2 },
+      desc: '強化土間竈門火力，柴火儲量上限擴增至 14 份，烹煮料理體力消耗減半（僅 2 體）！'
+    },
+    {
+      id: 'big_jar', kind: 'home', flag: 'big_jar', name: '大型信樂燒陶水甕',
+      icon: 'water', coins: 95, req: { stone: 2 },
+      desc: '換裝大容量信樂燒山泉水甕，儲水上限倍增至 12 格，連續料理更順手！'
+    },
+    {
+      id: 'tokonoma_art', kind: 'home', flag: 'tokonoma_art', name: '床の間山水掛軸與花道席',
+      icon: 'sakura', coins: 90, req: { bamboo: 2, washi_paper: 1 },
+      desc: '以金邊山水掛軸與季節花道妝點床の間，每日在屋內醒來額外獲得 +15 文朝露吉運！'
+    },
+    {
+      id: 'pantry', kind: 'home', flag: 'pantry', name: '原木農產儲藏茶櫃',
+      icon: 'bag', coins: 110, req: { wood: 4 },
+      desc: '在土間增設溫潤原木茶櫃，隨時在屋內檢視行囊估值與整理收藏！'
+    },
+    {
+      id: 'kotatsu', kind: 'upgrade', flag: 'kotatsu', name: '和室暖桌與蜜柑（炬燵）',
+      icon: 'cook', coins: 135, req: {},
+      desc: '擺入和室榻榻米，靠在暖桌旁品茶小憩每日額外恢復 +18 體力！'
+    },
+    {
+      id: 'tea_set', kind: 'upgrade', flag: 'tea_set', name: '職人手繪茶道茶組',
+      icon: 'tea_cup', coins: 145, req: {},
+      desc: '擺設於和室茶桌，每日靜坐品茗的體力恢復量大幅提升至 +25 體力！'
+    }
+  ];
+
   CF.SHOP_CATALOG = [
     { type: 'item', id: 'seed_daikon', price: 15 },
     { type: 'item', id: 'seed_rice', price: 22 },
@@ -246,7 +290,7 @@ window.ChillFarmer = window.ChillFarmer || {};
     { type: 'upgrade', id: 'lanterns', name: '石燈籠點燈油火', icon: 'sun', price: 110, desc: '夜幕低垂時，庭院與神社石燈籠透出溫暖光芒。' },
     { type: 'upgrade', id: 'copper_can', name: '職人銅製水壺', icon: 'watering_can', price: 160, desc: '手工鍛造的大容量銅壺，將儲水量倍增至 12 格！' },
     { type: 'upgrade', id: 'bamboo_rod', name: '名匠竹製釣竿', icon: 'fishing_rod', price: 180, desc: '輕巧柔韌的和竿，大幅加寬釣魚綠區並提升稀魚與大魚機率！' },
-    { type: 'upgrade', id: 'tea_set', name: '緣廊茶道茶具', icon: 'tea_cup', price: 145, desc: '於古民家緣廊擺設手繪陶茶組，每日靜坐緣廊恢復量提升至 +22 體力！' },
+    { type: 'upgrade', id: 'tea_set', name: '職人手繪茶道茶組', icon: 'tea_cup', price: 145, desc: '擺設於和室茶桌的手繪陶茶組，每日品茗歇息恢復量提升至 +25 體力！' },
     { type: 'upgrade', id: 'garden_bonsai', name: '枯山水松樹盆栽', icon: 'pine', price: 210, desc: '於庭院錦鯉池畔擺置職人手修青松盆栽，增添山居雅致風韻。' }
   ];
 

@@ -24,11 +24,26 @@ window.ChillFarmer = window.ChillFarmer || {};
   CF.MAP_H = MAP_H;
 
   // Exact tile rects matching our high-res generated sprites (TILE = 32px)
-  CF.HOUSE_RECT = { x1: 16, y1: 7, x2: 26, y2: 14 }; // 11x8 tiles (352x256px)
+  CF.HOUSE_RECT = { x1: 16, y1: 7, x2: 26, y2: 14 }; // Outdoor Kominka solid footprint
   CF.FARM_RECT = { x1: 13, y1: 17, x2: 19, y2: 20 };  // 7x4 farmable bed
   CF.POND_RECT = { x1: 24, y1: 17, x2: 28, y2: 20 };  // 5x4 Koi pond tile region
   // Exact visible stone-rim ellipse of pond_restored.png / pond_dry.png (drawn at 758,538 180x140, bbox 8..172, 13..131)
   CF.POND_ELLIPSE = { cx: 848, cy: 610, rx: 77, ry: 53 };
+
+  // Dedicated Indoor Kominka Room Map (18x11 tiles = 576x342px spacious full-scene interior!)
+  CF.HOUSE_MAP = { w: 18, h: 11, pxW: 576, pxH: 342 };
+  CF.HOUSE_STATIONS = {
+    exitDoor:   { x: 13.2, y: 9.0,  name: '玄關出門' },
+    homeDesk:   { x: 9.1,  y: 4.95, name: '家居整修帳' },
+    futon:      { x: 3.8,  y: 5.0,  name: '和式床鋪' },
+    teaTable:   { x: 3.75, y: 6.5,  name: '和室茶桌' },
+    irori:      { x: 6.72, y: 6.25, name: '和室圍爐裏' },
+    kamado:     { x: 12.1, y: 4.95, name: '土間竈門灶台' },
+    waterJar:   { x: 14.85, y: 4.95, name: '土間水甕' },
+    workbench:  { x: 15.1, y: 6.0,  name: '木工作業台' },
+    stoneMill:  { x: 11.4, y: 7.55, name: '脫穀石臼' },
+    pantry:     { x: 15.1, y: 7.55, name: '原木農產茶櫃' }
+  };
 
   function createWorldData() {
     const tiles = [];
@@ -101,10 +116,11 @@ window.ChillFarmer = window.ChillFarmer || {};
       { x: 42, y: 19, kind: 'maple' },
       { x: 8, y: 35, kind: 'maple' },
       { x: 45, y: 36, kind: 'maple' },
-      // Evergreen Mountain Pines (procedural multi-tier matching dark brown outlines)
+      // Evergreen Mountain Pines (framing waterfall gorge & mountain ridges!)
       { x: 3, y: 4, kind: 'pine' },
       { x: 15, y: 5, kind: 'pine' },
       { x: 3, y: 20, kind: 'pine' },
+      { x: 6, y: 20, kind: 'pine' },
       { x: 31, y: 21, kind: 'pine' },
       { x: 45, y: 8, kind: 'pine' },
       { x: 45, y: 16, kind: 'pine' },
@@ -119,17 +135,11 @@ window.ChillFarmer = window.ChillFarmer || {};
       { x: 40, y: 18, kind: 'bamboo' }
     ];
 
-    // Exact aligned stations matching the cohesive kominka_interior.png (LEFT = Tatami, RIGHT = Doma!) & hero buildings!
+    // Outdoor stations (Indoor stations live in dedicated CF.HOUSE_STATIONS!)
     const stations = {
-      kamado: { x: 23.35, y: 10.75, name: '土間竈門灶台' },
-      waterJar: { x: 24.95, y: 10.65, name: '土間水甕' },
-      workbench: { x: 25.15, y: 11.75, name: '木工作業台' },
-      stoneMill: { x: 23.0, y: 12.45, name: '脫穀石臼' },
-      irori: { x: 19.95, y: 11.72, name: '和室圍爐裏' },
-      futon: { x: 18.0, y: 10.75, name: '和式床鋪' },
-      engawaSeat: { x: 21.2, y: 13.6, name: '古民家緣廊' },
-      dryingRack: { x: 19.3, y: 13.55, name: '緣廊吊柿架' },
-      houseRepair: { x: 23.6, y: 13.7, name: '古民家障子與屋頂' },
+      houseDoor: { x: 22.4, y: 14.85, name: '古民家玄關大門' },
+      dryingRack: { x: 18.0, y: 14.8, name: '庭院吊柿架' },
+      houseRepair: { x: 24.4, y: 14.85, name: '古民家屋頂與障子' },
       well: { x: 21.5, y: 18.0, name: '庭院古井' },
       pond: { x: 26.0, y: 18.5, name: '庭院錦鯉池' },
       flagpole: { x: 29.5, y: 14.5, name: '庭院旗桿' },
@@ -180,17 +190,16 @@ window.ChillFarmer = window.ChillFarmer || {};
       // Broken bridge blocks crossing until repaired
       if (t === T.BRIDGE && ty >= 25 && ty <= 26 && state && !state.restorations.repair_bridge) return true;
 
-      // Kominka perimeter walls (back wall y=7..9, left wall x=16, right wall x=26) — open bottom engawa!
-      if (tx >= 16 && tx <= 26 && ty >= 7 && ty <= 9) return true;
-      if ((tx === 16 || tx === 26) && ty >= 7 && ty <= 13) return true;
+      // Kominka outdoor building is completely solid (enter via front doorway -> dedicated indoor scene!)
+      if (tx >= 16 && tx <= 26 && ty >= 7 && ty <= 14) return true;
 
       // Shrine & Bell Tower solid bases
       if (ty >= 3 && ty <= 5 && tx >= 5 && tx <= 8) return true;
       if (ty >= 4 && ty <= 5 && tx >= 11 && tx <= 13) return true;
 
       // Dagashiya & Village Head house footprints (matching full painted wall width!)
-      if (ty >= 28 && ty <= 30 && tx >= 14 && tx <= 20) return true;
-      if (ty >= 28 && ty <= 30 && tx >= 27 && tx <= 33) return true;
+      if (ty >= 28 && ty <= 31 && tx >= 14 && tx <= 20) return true;
+      if (ty >= 28 && ty <= 31 && tx >= 27 && tx <= 33) return true;
 
       // Well basin (y=17 matches painted stone curb!)
       if (tx === 21 && ty === 17) return true;
@@ -198,8 +207,39 @@ window.ChillFarmer = window.ChillFarmer || {};
       return false;
     }
 
-    // Pixel-accurate solid footprint check matching actual visible bases of buildings, pond ellipse, trees, lanterns, benches, well & props!
+    // Dedicated Indoor Kominka Room Collision (18x11 tiles = 576x342px)
+    function collidesHouseRect(x1, y1, x2, y2, state) {
+      const T = CF.TILE;
+      const hit = (bx1, by1, bx2, by2) => x1 < bx2 && x2 > bx1 && y1 < by2 && y2 > by1;
+
+      // Outer walls (left wall x=2.1, right wall x=16.05, north furniture wall y=4.6)
+      if (x1 < 2.15 * T || x2 > 16.05 * T || y1 < 4.55 * T) return true;
+      // South wall (open ONLY at bottom-right genkan exit steps x: 11.85..14.55!)
+      if (y2 > 8.35 * T) {
+        const inGenkan = x1 >= 11.85 * T && x2 <= 14.55 * T && y2 <= 9.52 * T;
+        if (!inGenkan) return true;
+      }
+
+      // Solid indoor furniture footprints matching house_room_lv*.png pixel-for-pixel (leaving full tile-wide walkways!)
+      if (hit(2.55 * T, 4.15 * T, 4.82 * T, 5.18 * T)) return true;   // Upper-left Futon
+      if (hit(2.85 * T, 6.08 * T, 4.68 * T, 6.92 * T)) return true;   // Low Tea Table
+      if (hit(5.38 * T, 5.75 * T, 8.12 * T, 7.08 * T)) return true;   // Sunken Irori Hearth Pit
+      if (hit(8.72 * T, 4.45 * T, 9.58 * T, 5.15 * T)) return true;   // Home Renovation Blueprint Desk
+      if (hit(11.22 * T, 3.8 * T, 14.15 * T, 5.22 * T)) return true;  // Kamado Stove + Firewood
+      if (hit(14.55 * T, 3.9 * T, 15.52 * T, 5.12 * T)) return true;  // Clay Water Jar
+      if (hit(14.88 * T, 5.35 * T, 15.98 * T, 6.68 * T)) return true; // Carpentry Workbench
+      if (hit(10.95 * T, 7.22 * T, 11.82 * T, 7.82 * T)) return true; // Granite Stone Mill
+      if (state && state.homeUpgrades && state.homeUpgrades.pantry) {
+        if (hit(14.92 * T, 7.18 * T, 15.95 * T, 7.88 * T)) return true; // Upgraded Pantry Cabinet
+      }
+      return false;
+    }
+
+    // Pixel-accurate solid footprint check matching actual visible bases of buildings, waterfall, pond ellipse, trees, lanterns, benches, well & props!
     function collidesWorldRect(x1, y1, x2, y2, state) {
+      if (state && state.scene === 'house') {
+        return collidesHouseRect(x1, y1, x2, y2, state);
+      }
       const T = CF.TILE;
       // 1. Check tile grid barriers at all 4 corners
       const pts = [[x1, y1], [x2, y1], [x1, y2], [x2, y2]];
@@ -209,7 +249,13 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       const hit = (bx1, by1, bx2, by2) => x1 < bx2 && x2 > bx1 && y1 < by2 && y2 > by1;
 
-      // 1b. Koi Pond exact curved stone-rim ellipse (zero invisible grass corners, zero rock clipping!)
+      // 1a. Kominka outdoor building + front engawa stilts (ZERO walking underneath the porch!)
+      if (hit(15.85 * T, 7.0 * T, 27.15 * T, 14.52 * T)) return true;
+
+      // 1b. West Mountain Waterfall full mossy cliff & boulder footprint (ZERO walking onto waterfall rocks!)
+      if (hit(2.0 * T, 21.15 * T, 7.05 * T, 25.1 * T)) return true;
+
+      // 1c. Koi Pond exact curved stone-rim ellipse (zero invisible grass corners, zero rock clipping!)
       const pe = CF.POND_ELLIPSE;
       const nearX = Math.max(x1, Math.min(pe.cx, x2));
       const nearY = Math.max(y1, Math.min(pe.cy, y2));
@@ -217,19 +263,14 @@ window.ChillFarmer = window.ChillFarmer || {};
       const edy = (nearY - pe.cy) / pe.ry;
       if (edx * edx + edy * edy < 1) return true;
 
-      // 1c. Kominka interior solid fixtures (matching exact cutaway art: left Irori pit, right Kamado & Workbench)
-      if (hit(19.18 * T, 11.22 * T, 20.72 * T, 12.12 * T)) return true; // Sunken Irori hearth pit
-      if (hit(22.72 * T, 9.95 * T, 23.95 * T, 10.95 * T)) return true;  // Kamado stove body
-      if (hit(24.78 * T, 11.22 * T, 25.68 * T, 11.88 * T)) return true; // Carpentry workbench
+      // 2. Building lower wall skirts matching exact visual bases & depth-sort y (leaving porch steps & NPCs fully reachable!)
+      if (hit(14.3 * T, 28.0 * T, 20.7 * T, 31.95 * T)) return true; // Dagashiya walls
+      if (hit(27.4 * T, 28.0 * T, 33.6 * T, 31.95 * T)) return true; // Village Head house walls
+      if (hit(4.3 * T, 3.2 * T, 9.3 * T, 6.15 * T)) return true;     // Inari Shrine base
+      if (hit(10.4 * T, 4.0 * T, 14.0 * T, 6.35 * T)) return true;   // Bell Tower base
 
-      // 2. Building lower wall skirts matching exact visual widths (leaving porch steps & NPCs fully reachable!)
-      if (hit(14.3 * T, 28.0 * T, 20.7 * T, 31.35 * T)) return true; // Dagashiya walls
-      if (hit(27.4 * T, 28.0 * T, 33.6 * T, 31.35 * T)) return true; // Village Head house walls
-      if (hit(4.3 * T, 3.2 * T, 9.3 * T, 6.0 * T)) return true;      // Inari Shrine base
-      if (hit(10.4 * T, 4.0 * T, 14.0 * T, 6.15 * T)) return true;   // Bell Tower base
-
-      // 3. Stone Well exact stone curb base (cx = 21.5, bottomY = 18.0)
-      if (hit(20.7 * T, 16.95 * T, 22.3 * T, 17.95 * T)) return true;
+      // 3. Stone Well exact stone curb base (cx = 21.5, bottomY = 18.0, exact depth-sort match!)
+      if (hit(20.6 * T, 17.0 * T, 22.4 * T, 17.95 * T)) return true;
 
       // 4. Tree & Bamboo trunks ONLY (never blocking the leafy canopy above!)
       for (let i = 0; i < trees.length; i++) {
@@ -324,7 +365,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       };
     }
 
-    return { tiles, trees, stations, signposts, lanterns, isSolidTile, collidesWorldRect, getNpcPositions };
+    return { tiles, trees, stations, signposts, lanterns, isSolidTile, collidesWorldRect, collidesHouseRect, getNpcPositions };
   }
 
   CF.World = createWorldData();

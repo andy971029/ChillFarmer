@@ -7,8 +7,11 @@ window.ChillFarmer = window.ChillFarmer || {};
   const ASSET_URLS = {
     kominka_repaired: 'assets/kominka_repaired.png',
     kominka_broken: 'assets/kominka_broken.png',
-    kominka_interior: 'assets/kominka_interior.png',
-    kominka_interior_cold: 'assets/kominka_interior_cold.png',
+    house_room_lv1_cold: 'assets/house_room_lv1_cold.png',
+    house_room_lv1: 'assets/house_room_lv1.png',
+    house_room_lv2_cold: 'assets/house_room_lv2_cold.png',
+    house_room_lv2: 'assets/house_room_lv2.png',
+    house_room_lv3: 'assets/house_room_lv3.png',
     dagashiya: 'assets/dagashiya.png',
     village_house: 'assets/village_house.png',
     shrine_inari: 'assets/shrine_inari.png',
@@ -97,7 +100,7 @@ window.ChillFarmer = window.ChillFarmer || {};
   Object.entries(ASSET_URLS).forEach(([key, url]) => {
     const im = new Image();
     im.onload = () => { loadedCount++; };
-    im.src = url + '?v=21';
+    im.src = url + '?v=22';
     IMGS[key] = im;
   });
 
@@ -122,16 +125,19 @@ window.ChillFarmer = window.ChillFarmer || {};
     getLoadProgress() { return loadedCount / totalAssets; },
 
     drawWorld(ctx, state, camX, camY, viewW, viewH, zoom, timeSec) {
+      if (state.scene === 'house') {
+        this.drawHouseScene(ctx, state, timeSec);
+        return;
+      }
       const month = CF.MONTHS[state.monthIndex];
       const world = CF.World;
 
       // 1. Painterly Seamless Terrain (meadow, organic paths, stone plaza, river, cedar-framed farm loam)
       CF.Terrain.drawTerrainLayer(ctx, state, camX, camY, viewW, viewH, zoom, timeSec);
 
-      // 2. River Reflections, Swimming Fish Shadows + 16-bit Rocky Waterfall, Bridge, Pier & Koi Pond PNGs!
+      // 2. River Reflections, Swimming Fish Shadows, Bridge, Pier & Koi Pond PNGs (ground/water plane!)
       this.drawWaterReflections(ctx, month, state, timeSec);
       this.drawRiverFishShadows(ctx, timeSec);
-      this.drawWaterfallLayer(ctx, timeSec);
       this.drawRiverStructures(ctx, state);
       this.drawKoiPondLayer(ctx, state, timeSec);
 
@@ -152,17 +158,37 @@ window.ChillFarmer = window.ChillFarmer || {};
         ctx.strokeRect(tx + 1, ty + 1, TILE - 2, TILE - 2);
       }
 
-      // 4. Kominka Cutaway Interior (revealed seamlessly under fading roof!)
-      this.drawKominkaInteriorLayer(ctx, state, month, timeSec);
-
-      // 5. Depth-sorted entities, props, buildings, trees, characters & pets
+      // 4. Depth-sorted entities, waterfall cliff, Kominka exterior, props, buildings, trees, characters & pets
+      // STRICT RULE: Every entity sorts by its EXACT visual ground-contact bottomY (matching player feet at p.y + 7)!
       const drawables = [];
+
+      // West Mountain Waterfall Cliff (depth-sorted so players behind the upper rocks never float on top!)
+      drawables.push({
+        y: 23.5 * TILE,
+        draw: () => this.drawWaterfallLayer(ctx, timeSec)
+      });
+
+      // Outdoor Kominka Farmhouse (100% solid exterior — NO interior bleed-through, NO clipping under porch!)
+      drawables.push({
+        y: (CF.HOUSE_RECT.y2 + 0.55) * TILE - 4,
+        draw: () => this.drawKominkaExteriorBuilding(ctx, state, month, timeSec)
+      });
+
+      // Outdoor Sunlit Persimmon Drying Rack beside Kominka yard
+      const dr = state.dryingRack || { drying: 0, ready: 0 };
+      if (dr.ready > 0 || dr.drying > 0 || month.season === 'autumn' || (state.inventory && state.inventory.persimmon > 0)) {
+        const drKey = dr.ready > 0 ? 'prop_drying_rack_ready' : 'prop_drying_rack';
+        drawables.push({
+          y: 14.95 * TILE,
+          draw: () => this.drawSpriteBottom(ctx, drKey, 18.0 * TILE, 15.0 * TILE, 42, true)
+        });
+      }
 
       // Tall Grass (16-bit botanical clump PNG)
       state.weeds.forEach((w) => {
         if (!w.cleared) {
           drawables.push({
-            y: (w.y + 0.85) * TILE,
+            y: (w.y + 0.9) * TILE,
             draw: () => this.drawSpriteBottom(ctx, month.season === 'autumn' ? 'prop_grass_autumn' : 'prop_grass_green', (w.x + 0.5) * TILE, (w.y + 0.94) * TILE, 38, true)
           });
         }
@@ -172,7 +198,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       state.logs.forEach((l) => {
         if (!l.chopped) {
           drawables.push({
-            y: (l.y + 0.82) * TILE,
+            y: (l.y + 0.84) * TILE,
             draw: () => {
               const cx = (l.x + 0.5) * TILE, by = (l.y + 0.9) * TILE;
               if (l.kind === 'wood') this.drawSpriteBottom(ctx, 'prop_log', cx, by, 40, true);
@@ -190,27 +216,27 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       // Catchable Bugs & Photographable Wildlife
       state.bugs.forEach((b) => { if (!b.caught) drawables.push({ y: b.y + 12, draw: () => this.drawBug(ctx, b, timeSec) }); });
-      state.wildlife.forEach((w) => { if (w.visible) drawables.push({ y: w.y + 12, draw: () => this.drawWildlife(ctx, w, timeSec) }); });
+      state.wildlife.forEach((w) => { if (w.visible) drawables.push({ y: w.y + 10, draw: () => this.drawWildlife(ctx, w, timeSec) }); });
 
       // Hydrangea Bush (16-bit PNG)
       const hydKey = (month.num === 6 || month.num === 7) ? 'prop_hydrangea_bloom' : 'prop_hydrangea_leaf';
       drawables.push({
-        y: (world.stations.hydrangea.y + 0.8) * TILE,
+        y: (world.stations.hydrangea.y + 0.85) * TILE,
         draw: () => this.drawSpriteBottom(ctx, hydKey, (world.stations.hydrangea.x + 0.5) * TILE, (world.stations.hydrangea.y + 0.95) * TILE, 50, true)
       });
 
       // Cardboard Box (before Shiba adopted) & Cedar Doghouse (after crafted)
       if (!state.dog.adopted) {
-        drawables.push({ y: 15.8 * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_box', 14.6 * TILE, 16.0 * TILE, 36, true) });
+        drawables.push({ y: 15.85 * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_box', 14.6 * TILE, 16.0 * TILE, 36, true) });
       }
       if (state.crafted.doghouse) {
-        drawables.push({ y: 15.5 * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_doghouse', 14.2 * TILE, 15.6 * TILE, 54, true) });
+        drawables.push({ y: 15.55 * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_doghouse', 14.2 * TILE, 15.6 * TILE, 54, true) });
       }
 
       // October Autumn Fallen-Leaf Bonfire (落葉焚き火)
       if (month.num === 10 && world.stations.bonfire) {
         drawables.push({
-          y: (world.stations.bonfire.y + 0.5) * TILE,
+          y: world.stations.bonfire.y * TILE + 8,
           draw: () => this.drawAutumnBonfire(ctx, world.stations.bonfire.x * TILE, world.stations.bonfire.y * TILE, timeSec)
         });
       }
@@ -220,10 +246,10 @@ window.ChillFarmer = window.ChillFarmer || {};
         drawables.push({ y: 17.8 * TILE, draw: () => this.drawShishiOdoshi(ctx, 28.4 * TILE, 17.0 * TILE, timeSec) });
       }
       if (state.upgrades.garden_bonsai) {
-        drawables.push({ y: 19.6 * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_garden_bonsai', 29.0 * TILE, 19.7 * TILE, 44, true) });
+        drawables.push({ y: 19.65 * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_garden_bonsai', 29.0 * TILE, 19.7 * TILE, 44, true) });
       }
       drawables.push({
-        y: (world.stations.flagpole.y + 0.8) * TILE,
+        y: (world.stations.flagpole.y + 0.7) * TILE,
         draw: () => this.drawFlagpole(ctx, world.stations.flagpole.x * TILE, world.stations.flagpole.y * TILE, month, state, timeSec)
       });
 
@@ -232,7 +258,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       const lnKey = (state.upgrades.lanterns || isNight) ? 'prop_lantern_lit' : 'prop_lantern_off';
       world.lanterns.forEach((ln) => {
         drawables.push({
-          y: (ln.y + 0.8) * TILE,
+          y: (ln.y + 0.84) * TILE,
           draw: () => this.drawSpriteBottom(ctx, lnKey, (ln.x + 0.5) * TILE, (ln.y + 0.9) * TILE, 34, true)
         });
       });
@@ -240,58 +266,58 @@ window.ChillFarmer = window.ChillFarmer || {};
       // Wooden Signposts (interactive readable directional boards!)
       world.signposts.forEach((sg) => {
         drawables.push({
-          y: (sg.y + 0.7) * TILE,
+          y: (sg.y + 0.81) * TILE,
           draw: () => this.drawSpriteBottom(ctx, 'prop_signpost', (sg.x + 0.5) * TILE, (sg.y + 0.85) * TILE, 34, true)
         });
       });
 
       // Benches (16-bit cedar bench PNG!)
-      drawables.push({ y: (world.stations.bench.y + 0.6) * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_bench', (world.stations.bench.x + 0.5) * TILE, (world.stations.bench.y + 0.75) * TILE, 50, true) });
-      drawables.push({ y: (world.stations.festivalBench.y + 0.6) * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_bench', (world.stations.festivalBench.x + 0.5) * TILE, (world.stations.festivalBench.y + 0.75) * TILE, 50, true) });
+      drawables.push({ y: (world.stations.bench.y + 0.68) * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_bench', (world.stations.bench.x + 0.5) * TILE, (world.stations.bench.y + 0.75) * TILE, 50, true) });
+      drawables.push({ y: (world.stations.festivalBench.y + 0.68) * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_bench', (world.stations.festivalBench.x + 0.5) * TILE, (world.stations.festivalBench.y + 0.75) * TILE, 50, true) });
 
-      // Stone Well (stone_well.png)
+      // Stone Well (EXACT ground-contact sort y = well.y * TILE - 4, matching bottomY = well.y * TILE!)
       drawables.push({
-        y: (world.stations.well.y + 0.75) * TILE,
+        y: world.stations.well.y * TILE - 4,
         draw: () => this.drawWellSprite(ctx, world.stations.well.x * TILE, world.stations.well.y * TILE, state.restorations.repair_well)
       });
 
-      // Inari Shrine, Twin Torii Gates, Temple Bell Tower
-      drawables.push({ y: 6.4 * TILE, draw: () => this.drawSpriteBottom(ctx, 'shrine_inari', 6.8 * TILE, 6.4 * TILE, 176, true) });
+      // Inari Shrine, Twin Torii Gates, Temple Bell Tower (matched to exact collider skirts!)
+      drawables.push({ y: 6.18 * TILE, draw: () => this.drawSpriteBottom(ctx, 'shrine_inari', 6.8 * TILE, 6.4 * TILE, 176, true) });
       drawables.push({
-        y: 6.6 * TILE,
+        y: 6.38 * TILE,
         draw: () => {
           const off = state.bellSwing > 0 ? Math.sin(state.bellSwing * 18) * 1.8 : 0;
           this.drawSpriteBottom(ctx, 'bell_tower', 12.2 * TILE + off, 6.6 * TILE, 138, true);
         }
       });
-      drawables.push({ y: 12.9 * TILE, draw: () => this.drawSpriteBottom(ctx, 'torii_gate', 8.5 * TILE, 13.0 * TILE, 134, false) });
-      drawables.push({ y: 9.3 * TILE, draw: () => this.drawSpriteBottom(ctx, 'torii_gate', 8.5 * TILE, 9.4 * TILE, 134, false) });
+      drawables.push({ y: 12.85 * TILE, draw: () => this.drawSpriteBottom(ctx, 'torii_gate', 8.5 * TILE, 13.0 * TILE, 134, false) });
+      drawables.push({ y: 9.25 * TILE, draw: () => this.drawSpriteBottom(ctx, 'torii_gate', 8.5 * TILE, 9.4 * TILE, 134, false) });
 
-      // South Aoba Village: Showa Dagashiya & Village Head House
-      drawables.push({ y: 32.3 * TILE, draw: () => this.drawSpriteBottom(ctx, 'dagashiya', 17.5 * TILE, 32.3 * TILE, 224, true) });
-      drawables.push({ y: 32.3 * TILE, draw: () => this.drawSpriteBottom(ctx, 'village_house', 30.5 * TILE, 32.3 * TILE, 218, true) });
+      // South Aoba Village: Showa Dagashiya & Village Head House (sorted at wall skirt 31.95*T!)
+      drawables.push({ y: 31.95 * TILE, draw: () => this.drawSpriteBottom(ctx, 'dagashiya', 17.5 * TILE, 32.3 * TILE, 224, true) });
+      drawables.push({ y: 31.95 * TILE, draw: () => this.drawSpriteBottom(ctx, 'village_house', 30.5 * TILE, 32.3 * TILE, 218, true) });
 
       // August Festival Yatai Stall (16-bit PNG!)
       if (month.num === 8) {
-        drawables.push({ y: 31.8 * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_festival_stall', 39.5 * TILE, 32.0 * TILE, 132, true) });
+        drawables.push({ y: 31.92 * TILE, draw: () => this.drawSpriteBottom(ctx, 'prop_festival_stall', 39.5 * TILE, 32.0 * TILE, 132, true) });
       }
 
-      // Trees & Bamboo
+      // Trees & Bamboo (sorted strictly by trunk root contact!)
       world.trees.forEach((tr) => {
         drawables.push({
-          y: (tr.y + 0.9) * TILE,
+          y: (tr.y + 0.87) * TILE,
           draw: () => this.drawTreeSprite(ctx, tr.x * TILE + 16, (tr.y + 0.9) * TILE, tr.kind, month, timeSec)
         });
       });
 
-      // NPCs (Baked 16-bit shaded sprites with seasonal/festival schedules!)
+      // NPCs (foot baseline = y + 7!)
       const npcs = world.getNpcPositions(state);
-      drawables.push({ y: npcs.villageHead.y + 6, draw: () => this.drawNPC(ctx, 'char_village_head', npcs.villageHead.x, npcs.villageHead.y, timeSec, 0) });
-      drawables.push({ y: npcs.oldLady.y + 6, draw: () => this.drawNPC(ctx, 'char_old_lady', npcs.oldLady.x, npcs.oldLady.y, timeSec, 1) });
-      drawables.push({ y: npcs.peddler.y + 6, draw: () => this.drawNPC(ctx, 'char_peddler', npcs.peddler.x, npcs.peddler.y, timeSec, 2) });
-      drawables.push({ y: npcs.miko.y + 6, draw: () => this.drawNPC(ctx, 'char_miko', npcs.miko.x, npcs.miko.y, timeSec, 3) });
+      drawables.push({ y: npcs.villageHead.y + 7, draw: () => this.drawNPC(ctx, 'char_village_head', npcs.villageHead.x, npcs.villageHead.y, timeSec, 0) });
+      drawables.push({ y: npcs.oldLady.y + 7, draw: () => this.drawNPC(ctx, 'char_old_lady', npcs.oldLady.x, npcs.oldLady.y, timeSec, 1) });
+      drawables.push({ y: npcs.peddler.y + 7, draw: () => this.drawNPC(ctx, 'char_peddler', npcs.peddler.x, npcs.peddler.y, timeSec, 2) });
+      drawables.push({ y: npcs.miko.y + 7, draw: () => this.drawNPC(ctx, 'char_miko', npcs.miko.x, npcs.miko.y, timeSec, 3) });
 
-      // Pets (Baked 16-bit Shiba Inu & Calico Cat — resting Zzz when napping!)
+      // Pets
       drawables.push({
         y: state.dog.y + 6,
         draw: () => {
@@ -311,26 +337,23 @@ window.ChillFarmer = window.ChillFarmer || {};
         }
       });
 
-      // Player (Baked 16-bit 4-dir walk frames + rain cape + animated visible tools!)
-      const rainingOut = state.weather === 'rain' && state.roofAlpha > 0.5;
+      // Player (exact foot contact baseline = player.y + 7!)
+      const rainingOut = state.weather === 'rain';
       drawables.push({
-        y: state.player.y + 6,
+        y: state.player.y + 7,
         draw: () => this.drawPlayerSprite(ctx, state.player, state.activeChore, rainingOut, state.fishing && state.fishing.active, timeSec)
       });
 
       drawables.sort((a, b) => a.y - b.y);
       for (let i = 0; i < drawables.length; i++) drawables[i].draw();
 
-      // 6. Kominka Exterior Roof Overlay (fades smoothly on enter!)
-      this.drawKominkaExteriorOverlay(ctx, state, month, timeSec);
-
-      // 7. August Festival hanging paper lanterns
+      // 5. August Festival hanging paper lanterns
       if (month.num === 8) this.drawFestivalLanternStrings(ctx, timeSec);
 
-      // 8. Fishing line & bobber
+      // 6. Fishing line & bobber
       if (state.fishing && state.fishing.active) this.drawFishingLine(ctx, state.player, state.fishing, timeSec);
 
-      // 9. Active chore progress ring (unified target badge is rendered crisply in Game.render!)
+      // 7. Active chore progress ring
       if (state.activeChore) {
         this.drawChoreProgressRing(ctx, state.player.x, state.player.y - 48, state.activeChore.progress);
       }
@@ -586,169 +609,257 @@ window.ChillFarmer = window.ChillFarmer || {};
       });
     },
 
-    drawKominkaInteriorLayer(ctx, state, month, timeSec) {
-      const hr = CF.HOUSE_RECT;
-      const intKey = state.restorations.light_hearth ? 'kominka_interior' : 'kominka_interior_cold';
-      const w = 11.5 * TILE;
-      let h = Math.round(w * (218 / 368));
-      if (isReady(intKey)) {
-        const im = IMGS[intKey];
-        h = Math.round(im.naturalHeight * (w / im.naturalWidth));
-        const x = Math.round((hr.x1 - 0.25) * TILE);
-        const y = Math.round((hr.y2 + 0.55) * TILE - h);
-        ctx.drawImage(im, x, y, w, h);
+    drawHouseScene(ctx, state, timeSec) {
+      const month = CF.MONTHS[state.monthIndex];
+      const hm = CF.HOUSE_MAP;
+      const tier = state.homeTier || (state.restorations.repair_house ? 2 : 1);
+      const lit = !!state.restorations.light_hearth;
+      const roomKey = tier >= 3 ? 'house_room_lv3'
+        : tier >= 2 ? (lit ? 'house_room_lv2' : 'house_room_lv2_cold')
+        : (lit ? 'house_room_lv1' : 'house_room_lv1_cold');
+
+      // Soft ambient room shadow under the dedicated interior frame
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+      ctx.beginPath();
+      ctx.roundRect(14, 18, hm.pxW - 28, hm.pxH - 12, 16);
+      ctx.fill();
+
+      if (isReady(roomKey)) {
+        ctx.drawImage(IMGS[roomKey], 0, 0, hm.pxW, hm.pxH);
       }
 
-      // Honest Hearth Glow: warm flickering embers ONLY after Milestone 4 (light_hearth)!
-      // Matched to cohesive cutaway: LEFT = Tatami Irori (19.95, 11.95), RIGHT = Doma Kamado (23.35, 10.72)
-      if (state.restorations.light_hearth) {
+      // Warm flickering hearth embers (Irori + Kamado) once lit!
+      if (lit) {
         const fl = Math.sin(timeSec * 12) * 1.4;
+        const bigK = state.homeUpgrades && state.homeUpgrades.big_kamado;
         ctx.fillStyle = 'rgba(235, 88, 36, 0.72)';
-        ctx.beginPath(); ctx.ellipse(23.35 * TILE, 10.72 * TILE, 6.2, 3.4, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(255, 202, 78, 0.85)';
-        ctx.beginPath(); ctx.ellipse(23.35 * TILE, 10.72 * TILE + fl * 0.22, 3.6, 2.0, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(12.1 * TILE, 4.92 * TILE, bigK ? 9.5 : 7.5, 4.0, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255, 206, 86, 0.88)';
+        ctx.beginPath(); ctx.ellipse(12.1 * TILE, 4.90 * TILE + fl * 0.25, bigK ? 5.8 : 4.2, 2.4, 0, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = 'rgba(235, 84, 34, 0.68)';
-        ctx.beginPath(); ctx.ellipse(19.95 * TILE, 11.92 * TILE, 8.2, 3.8, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(255, 208, 92, 0.84)';
-        ctx.beginPath(); ctx.ellipse(19.95 * TILE, 11.88 * TILE - fl * 0.22, 5.0, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(6.72 * TILE, 6.45 * TILE, 10.5, 4.8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255, 212, 98, 0.85)';
+        ctx.beginPath(); ctx.ellipse(6.72 * TILE, 6.42 * TILE - fl * 0.25, 6.5, 2.8, 0, 0, Math.PI * 2); ctx.fill();
       }
 
-      // Visible Doma Water Jar fill sheen (right Doma ceramic jar at x=25.02, y=10.22!)
+      // Upgraded Double-Pot Copper Lid highlight on Kamado!
+      if (state.homeUpgrades && state.homeUpgrades.big_kamado) {
+        ctx.fillStyle = '#c98838';
+        ctx.beginPath(); ctx.ellipse(12.1 * TILE, 3.68 * TILE, 11, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#472c18'; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.fillStyle = '#ffe29c';
+        ctx.beginPath(); ctx.ellipse(12.1 * TILE, 3.58 * TILE, 4.5, 1.8, 0, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Visible Doma Water Jar fill sheen (plus Shigaraki brass-glazed rim when upgraded!)
+      if (state.homeUpgrades && state.homeUpgrades.big_jar) {
+        ctx.strokeStyle = '#d9a94c';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(14.88 * TILE, 4.46 * TILE, 8.2, 3.6, 0, 0, Math.PI * 2); ctx.stroke();
+      }
       if (state.kamadoWater > 0) {
-        const sh = 0.65 + Math.sin(timeSec * 3.2) * 0.2;
-        ctx.fillStyle = `rgba(92, 178, 206, ${sh.toFixed(2)})`;
-        ctx.beginPath(); ctx.ellipse(25.02 * TILE, 10.22 * TILE, 5.0, 2.2, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(220, 248, 255, 0.82)';
-        ctx.fillRect(24.92 * TILE, 10.17 * TILE, 4, 1.2);
+        const sh = 0.68 + Math.sin(timeSec * 3.2) * 0.2;
+        ctx.fillStyle = `rgba(92, 186, 218, ${sh.toFixed(2)})`;
+        ctx.beginPath(); ctx.ellipse(14.88 * TILE, 4.46 * TILE, 6.4, 2.8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(226, 250, 255, 0.85)';
+        ctx.fillRect(14.76 * TILE, 4.40 * TILE, 5, 1.4);
       }
 
-      // Visible Granite Stone Mill (脫穀石臼) in right Doma at stations.stoneMill!
-      this.drawSpriteBottom(ctx, 'prop_stone_mill', 23.0 * TILE, 12.65 * TILE, 32, true);
-
-      // Seasonal Tokonoma Alcove Display (on the upper-left Tatami tokonoma dais!)
-      const tx = 20.55 * TILE, ty = 10.16 * TILE;
+      // Seasonal Tokonoma Alcove Display (+ gilded golden backdrop when tokonoma_art is upgraded!)
+      const tx = 7.75 * TILE, ty = 3.85 * TILE;
+      if (state.homeUpgrades && state.homeUpgrades.tokonoma_art) {
+        ctx.strokeStyle = '#e5b84b';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(7.15 * TILE, 1.82 * TILE, 1.2 * TILE, 1.55 * TILE);
+        ctx.fillStyle = 'rgba(255, 224, 130, 0.16)';
+        ctx.fillRect(7.15 * TILE, 1.82 * TILE, 1.2 * TILE, 1.55 * TILE);
+      }
       if (month.num === 3 && isReady('prop_hina_dolls')) {
-        // March Hina-matsuri 3-tier Crimson Hina Dolls Display (16-bit PNG!)
-        this.drawSpriteBottom(ctx, 'prop_hina_dolls', tx, ty + 2, 34, true);
+        this.drawSpriteBottom(ctx, 'prop_hina_dolls', tx, ty + 2, 42, true);
       } else if (month.season === 'spring') {
-        ctx.fillStyle = '#5c3c26'; ctx.fillRect(tx - 6, ty - 5, 12, 6);
-        ctx.fillStyle = '#734f32'; ctx.fillRect(tx - 5, ty - 4, 10, 4);
+        ctx.fillStyle = '#5c3c26'; ctx.fillRect(tx - 7, ty - 6, 14, 7);
         ctx.fillStyle = '#f5a6c2';
-        ctx.beginPath(); ctx.arc(tx - 3, ty - 9, 3.5, 0, Math.PI * 2); ctx.arc(tx + 3, ty - 10, 3.5, 0, Math.PI * 2); ctx.arc(tx, ty - 13, 3.2, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffe58f'; ctx.fillRect(tx - 1, ty - 11, 2, 2);
+        ctx.beginPath(); ctx.arc(tx - 4, ty - 11, 4.2, 0, Math.PI * 2); ctx.arc(tx + 4, ty - 12, 4.2, 0, Math.PI * 2); ctx.arc(tx, ty - 16, 3.8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffe58f'; ctx.fillRect(tx - 1, ty - 13, 2, 2);
       } else if (month.season === 'summer') {
-        ctx.fillStyle = '#4e6f85'; ctx.beginPath(); ctx.ellipse(tx, ty - 3, 7, 3.5, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#6d99e0'; ctx.beginPath(); ctx.arc(tx - 2, ty - 8, 4, 0, Math.PI * 2); ctx.arc(tx + 3, ty - 8, 3.6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#a5c4fa'; ctx.fillRect(tx - 2, ty - 10, 3, 2);
+        ctx.fillStyle = '#4e6f85'; ctx.beginPath(); ctx.ellipse(tx, ty - 3, 8, 4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#6d99e0'; ctx.beginPath(); ctx.arc(tx - 3, ty - 10, 4.8, 0, Math.PI * 2); ctx.arc(tx + 3, ty - 10, 4.4, 0, Math.PI * 2); ctx.fill();
       } else if (month.season === 'autumn') {
-        ctx.strokeStyle = '#d9be7a'; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.moveTo(tx - 4, ty - 3); ctx.quadraticCurveTo(tx - 8, ty - 11, tx - 11, ty - 13); ctx.moveTo(tx + 4, ty - 3); ctx.quadraticCurveTo(tx + 8, ty - 11, tx + 10, ty - 12); ctx.stroke();
-        ctx.fillStyle = '#c7482c'; ctx.beginPath(); ctx.arc(tx, ty - 9, 4, 0, Math.PI * 2); ctx.fill();
-        if (month.num === 9) {
-          ctx.fillStyle = '#8c5e38'; ctx.fillRect(tx - 6, ty - 3, 12, 3);
-          ctx.fillStyle = '#fffdf5';
-          for (let d = -3; d <= 3; d += 3) { ctx.beginPath(); ctx.arc(tx + d, ty - 5, 2, 0, Math.PI * 2); ctx.fill(); }
-          ctx.beginPath(); ctx.arc(tx, ty - 8, 2, 0, Math.PI * 2); ctx.fill();
-        }
+        ctx.strokeStyle = '#d9be7a'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(tx - 4, ty - 3); ctx.quadraticCurveTo(tx - 10, ty - 13, tx - 13, ty - 16); ctx.moveTo(tx + 4, ty - 3); ctx.quadraticCurveTo(tx + 10, ty - 13, tx + 13, ty - 15); ctx.stroke();
+        ctx.fillStyle = '#c7482c'; ctx.beginPath(); ctx.arc(tx, ty - 11, 4.8, 0, Math.PI * 2); ctx.fill();
       } else {
-        ctx.fillStyle = '#8c5e38'; ctx.fillRect(tx - 7, ty - 3, 14, 3);
+        ctx.fillStyle = '#8c5e38'; ctx.fillRect(tx - 8, ty - 3, 16, 4);
         ctx.fillStyle = '#faf6ec';
-        ctx.beginPath(); ctx.ellipse(tx, ty - 5.5, 6.5, 3, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(tx, ty - 9, 4.8, 2.4, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#eb7d26'; ctx.beginPath(); ctx.arc(tx, ty - 12.2, 2.3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(tx, ty - 6, 7.5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(tx, ty - 10.5, 5.5, 2.8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#eb7d26'; ctx.beginPath(); ctx.arc(tx, ty - 14.5, 2.8, 0, Math.PI * 2); ctx.fill();
       }
 
-      // Soft 16-bit Dust Mounds (prop_dust.png)
+      // Soft sunlit Genkan Exit welcome glow at bottom-right doorway (x=13.2, y=9.15)
+      const exPulse = 0.22 + Math.sin(timeSec * 3) * 0.08;
+      ctx.fillStyle = `rgba(255, 240, 185, ${exPulse.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.roundRect(12.1 * TILE, 8.68 * TILE, 2.2 * TILE, 0.72 * TILE, 6);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 234, 158, 0.65)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // September Tsukimi Moon-Viewing Stand inside the sunny lower tatami!
+      if (month.num === 9 && isReady('prop_tsukimi_stand')) {
+        this.drawSpriteBottom(ctx, 'prop_tsukimi_stand', 5.2 * TILE, 8.2 * TILE, 36, true);
+      }
+
+      // Depth-sorted indoor furniture, kotatsu/tea set, dust, blueprint desk, pantry, pets & player!
+      const drawables = [];
+
+      // Upgraded Kotatsu & Tea Set depth-sorted cleanly at the low tea table's ground line!
+      if (state.upgrades.kotatsu || state.upgrades.tea_set) {
+        drawables.push({
+          y: 6.92 * TILE,
+          draw: () => {
+            if (state.upgrades.kotatsu) this.drawSpriteBottom(ctx, 'prop_kotatsu', 3.75 * TILE, 7.05 * TILE, 58, true);
+            if (state.upgrades.tea_set) this.drawSpriteBottom(ctx, 'prop_tea_set', 3.75 * TILE, 6.45 * TILE, 34, false);
+          }
+        });
+      }
+
+      // Home Renovation Blueprint Desk (家居整修帳 — at 9.1, 5.05!)
+      drawables.push({
+        y: 5.15 * TILE,
+        draw: () => this.drawHomeUpgradeDesk(ctx, 9.12 * TILE, 5.15 * TILE, timeSec)
+      });
+
+      // Granite Stone Mill in Doma (11.4, 7.75)
+      drawables.push({
+        y: 7.72 * TILE,
+        draw: () => this.drawSpriteBottom(ctx, 'prop_stone_mill', 11.4 * TILE, 7.75 * TILE, 38, true)
+      });
+
+      // Upgraded Artisan Pantry Tea Cabinet in Doma (15.1, 7.8)
+      if (state.homeUpgrades && state.homeUpgrades.pantry) {
+        drawables.push({
+          y: 7.82 * TILE,
+          draw: () => this.drawPantryCabinet(ctx, 15.12 * TILE, 7.85 * TILE)
+        });
+      }
+
+      // Indoor Dust Mounds
       state.dust.forEach((d) => {
         if (!d.cleaned) {
-          this.drawSpriteBottom(ctx, 'prop_dust', (d.x + 0.45) * TILE, (d.y + 0.6) * TILE, 28, true);
+          drawables.push({
+            y: (d.y + 0.5) * TILE,
+            draw: () => this.drawSpriteBottom(ctx, 'prop_dust', (d.x + 0.45) * TILE, (d.y + 0.55) * TILE, 34, true)
+          });
         }
       });
 
-      // Cozy Tatami Kotatsu on the left tatami area (prop_kotatsu.png)!
-      if (state.upgrades.kotatsu) {
-        this.drawSpriteBottom(ctx, 'prop_kotatsu', 18.1 * TILE, 12.55 * TILE, 42, true);
+      // Cozy Indoor Pets (if raining or evening, adopted Azuki / befriended Hana nap warmly inside!)
+      const indoorCozy = state.weather === 'rain' || state.timeMinutes >= 1020;
+      if (state.dog.adopted && indoorCozy) {
+        drawables.push({
+          y: 7.85 * TILE,
+          draw: () => {
+            this.drawSpriteBottom(ctx, 'pet_shiba_r', 7.9 * TILE, 7.85 * TILE, 34, true);
+            this.drawSleepZzz(ctx, 8.25 * TILE, 7.05 * TILE, timeSec);
+          }
+        });
+      }
+      if (state.cat.befriended) {
+        drawables.push({
+          y: 7.9 * TILE,
+          draw: () => {
+            this.drawSpriteBottom(ctx, 'pet_cat', 5.8 * TILE, 7.9 * TILE, 32, true);
+            this.drawSleepZzz(ctx, 6.1 * TILE, 7.2 * TILE, timeSec + 1.2);
+          }
+        });
       }
 
-      // Engawa Tea Set (緣廊茶道茶具) — displayed on Kominka Engawa once purchased!
-      if (state.upgrades.tea_set) {
-        this.drawSpriteBottom(ctx, 'prop_tea_set', 21.75 * TILE, 13.78 * TILE, 30, true);
-      }
+      // Player inside house (dry clothes indoors, never wearing outdoor rain cape!)
+      drawables.push({
+        y: state.player.y + 7,
+        draw: () => this.drawPlayerSprite(ctx, state.player, state.activeChore, false, false, timeSec)
+      });
 
-      // Engawa Persimmon Drying Rack (吊るし柿) — visible in autumn, holding persimmons, or whenever drying/ready!
-      const dr = state.dryingRack || { drying: 0, ready: 0 };
-      if (dr.ready > 0 || dr.drying > 0 || month.season === 'autumn' || (state.inventory && state.inventory.persimmon > 0)) {
-        const drKey = dr.ready > 0 ? 'prop_drying_rack_ready' : 'prop_drying_rack';
-        this.drawSpriteBottom(ctx, drKey, 19.3 * TILE, 13.72 * TILE, 40, true);
-      }
+      drawables.sort((a, b) => a.y - b.y);
+      for (let i = 0; i < drawables.length; i++) drawables[i].draw();
 
-      // September Tsukimi Moon-Viewing Dango & Susuki Stand on the Engawa (16-bit PNG!)
-      if (month.num === 9 && isReady('prop_tsukimi_stand')) {
-        this.drawSpriteBottom(ctx, 'prop_tsukimi_stand', 20.6 * TILE, 13.78 * TILE, 34, true);
-      }
-
-      // June Rainy-Season Teru-Teru Bozu (晴天娃娃) hanging from Engawa eave (16-bit PNG!)
-      if (month.num === 6 && isReady('prop_teruteru')) {
-        const bx = 22.4 * TILE, by = 13.05 * TILE;
-        const sw = Math.sin(timeSec * 3.1) * 0.08;
+      // Lv.3 Warm Paper Andon Floor Lantern Glows in corners!
+      if (tier >= 3 || state.timeMinutes >= 1020) {
         ctx.save();
-        ctx.translate(Math.round(bx), Math.round(by - 2));
-        ctx.rotate(sw);
-        const im = IMGS.prop_teruteru;
-        const th = 22;
-        const tw = Math.round(im.naturalWidth * (th / im.naturalHeight));
-        ctx.drawImage(im, Math.round(-tw / 2), 0, tw, th);
+        ctx.globalCompositeOperation = 'lighter';
+        const glowSpots = [[2.6 * TILE, 4.3 * TILE], [9.1 * TILE, 4.5 * TILE]];
+        if (lit) glowSpots.push([6.72 * TILE, 6.4 * TILE], [12.1 * TILE, 4.9 * TILE]);
+        glowSpots.forEach(([gx, gy]) => {
+          const g = ctx.createRadialGradient(gx, gy, 4, gx, gy, 88);
+          g.addColorStop(0, 'rgba(255, 206, 118, 0.22)');
+          g.addColorStop(1, 'rgba(255, 190, 95, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(gx, gy, 88, 0, Math.PI * 2); ctx.fill();
+        });
         ctx.restore();
       }
 
-      // Refined Edo Glass Windchime (Furin) on East Engawa eave
-      if (state.upgrades.windchime) {
-        const wx = 25.4 * TILE, wy = 13.15 * TILE;
-        const sw = Math.sin(timeSec * 3.8) * 2.4;
-        ctx.strokeStyle = '#5c422c'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(wx, wy - 5); ctx.lineTo(wx, wy); ctx.stroke();
-        ctx.fillStyle = 'rgba(130, 212, 240, 0.85)';
-        ctx.beginPath(); ctx.arc(wx, wy + 2, 4.2, Math.PI, 0); ctx.lineTo(wx + 4.2, wy + 5); ctx.lineTo(wx - 4.2, wy + 5); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#3c6e85'; ctx.lineWidth = 0.9; ctx.stroke();
-        ctx.fillStyle = '#fff9f0'; ctx.fillRect(wx - 1.5, wy + 1, 2, 1.5);
-        ctx.fillStyle = '#d9483b';
-        ctx.beginPath();
-        ctx.moveTo(wx - 1.5, wy + 6);
-        ctx.lineTo(wx + 1.5, wy + 6);
-        ctx.lineTo(wx + 2 + sw, wy + 17);
-        ctx.lineTo(wx - 1 + sw, wy + 17);
-        ctx.closePath();
-        ctx.fill();
+      if (state.activeChore) {
+        this.drawChoreProgressRing(ctx, state.player.x, state.player.y - 48, state.activeChore.progress);
       }
     },
 
-    drawKominkaExteriorOverlay(ctx, state, month, timeSec) {
+    drawHomeUpgradeDesk(ctx, cx, bottomY, timeSec) {
+      // Handcrafted 16-bit cedar renovation desk + unrolled house blueprint scroll + brass inkpot
+      softShadow(ctx, cx, bottomY - 2, 20, 6, 0.24);
+      const x = Math.round(cx - 18), y = Math.round(bottomY - 24);
+      // Legs & body
+      px(ctx, x + 2, y + 14, 4, 10, '#3b2416');
+      px(ctx, x + 30, y + 14, 4, 10, '#3b2416');
+      px(ctx, x, y + 2, 36, 15, '#3b2416');
+      px(ctx, x + 2, y + 4, 32, 11, '#8c5c36');
+      px(ctx, x + 2, y + 4, 32, 3, '#b88652');
+      // Unrolled Washi blueprint scroll
+      px(ctx, x + 6, y + 5, 18, 9, '#f7eed8');
+      px(ctx, x + 5, y + 4, 2, 11, '#c94c38');
+      px(ctx, x + 24, y + 4, 2, 11, '#c94c38');
+      px(ctx, x + 9, y + 7, 11, 1.5, '#466f8c');
+      px(ctx, x + 9, y + 10, 8, 1.5, '#466f8c');
+      // Tiny warm candle / brass lantern on corner
+      const flick = Math.sin(timeSec * 8) * 0.4;
+      px(ctx, x + 28, y + 5, 4, 7, '#4d321f');
+      px(ctx, x + 29, y + 3 + flick, 2, 3, '#ffe07d');
+    },
+
+    drawPantryCabinet(ctx, cx, bottomY) {
+      // Handcrafted 16-bit Japanese wooden tansu pantry cabinet in Doma
+      softShadow(ctx, cx, bottomY - 2, 19, 6, 0.25);
+      const x = Math.round(cx - 17), y = Math.round(bottomY - 34);
+      px(ctx, x, y, 34, 34, '#362013');
+      px(ctx, x + 2, y + 2, 30, 30, '#7d4f2d');
+      px(ctx, x + 2, y + 2, 30, 4, '#a87547');
+      // Twin slatted doors + brass handles
+      px(ctx, x + 4, y + 8, 12, 13, '#633c20');
+      px(ctx, x + 18, y + 8, 12, 13, '#633c20');
+      px(ctx, x + 13, y + 13, 2, 3, '#e5b94c');
+      px(ctx, x + 19, y + 13, 2, 3, '#e5b94c');
+      // Lower drawers
+      px(ctx, x + 4, y + 23, 26, 7, '#6b4324');
+      px(ctx, x + 15, y + 26, 4, 2, '#e5b94c');
+    },
+
+    drawKominkaExteriorBuilding(ctx, state, month, timeSec) {
       const hr = CF.HOUSE_RECT;
-      const inside =
-        state.player.x >= (hr.x1 + 0.5) * TILE &&
-        state.player.x <= (hr.x2 + 0.5) * TILE &&
-        state.player.y >= (hr.y1 + 0.5) * TILE &&
-        state.player.y <= (hr.y2 + 0.1) * TILE;
-
-      state.roofAlpha += ((inside ? 0.0 : 1.0) - state.roofAlpha) * 0.16;
-      if (state.roofAlpha < 0.03) return;
-
-      const key = state.restorations.repair_house ? 'kominka_repaired' : 'kominka_broken';
+      const key = (state.restorations.repair_house || (state.homeTier || 1) >= 2) ? 'kominka_repaired' : 'kominka_broken';
       if (!isReady(key)) return;
       const im = IMGS[key];
-      // Exact 1:1 width & engawa baseline lock with kominka_interior.png!
       const w = 11.5 * TILE;
       const h = Math.round(im.naturalHeight * (w / im.naturalWidth));
       const x = Math.round((hr.x1 - 0.25) * TILE);
       const y = Math.round((hr.y2 + 0.55) * TILE - h);
 
       ctx.save();
-      ctx.globalAlpha = state.roofAlpha;
       softShadow(ctx, x + w / 2, y + h - 6, w * 0.46, 16, 0.25);
       ctx.drawImage(im, x, y, w, h);
 
       if (month.season === 'winter') {
-        // Soft pitched winter snowdrifts along roof ridge & eaves
         ctx.fillStyle = 'rgba(238, 246, 252, 0.62)';
         ctx.beginPath();
         ctx.moveTo(x + 42, y + 18);
@@ -769,18 +880,39 @@ window.ChillFarmer = window.ChillFarmer || {};
         ctx.fill();
       }
 
-      // Crafted New Year Shimenawa rope hanging above Kominka right-side genkan doorway!
+      // June Teru-Teru Bozu & Edo Windchime hanging cleanly from outdoor engawa eave!
+      if (month.num === 6 && isReady('prop_teruteru')) {
+        const bx = x + w * 0.22, by = y + h * 0.68;
+        ctx.save();
+        ctx.translate(Math.round(bx), Math.round(by));
+        ctx.rotate(Math.sin(timeSec * 3.1) * 0.08);
+        const tim = IMGS.prop_teruteru;
+        const th = 22, tw = Math.round(tim.naturalWidth * (th / tim.naturalHeight));
+        ctx.drawImage(tim, Math.round(-tw / 2), 0, tw, th);
+        ctx.restore();
+      }
+      if (state.upgrades.windchime) {
+        const wx = x + w * 0.85, wy = y + h * 0.69;
+        const sw = Math.sin(timeSec * 3.8) * 2.4;
+        ctx.strokeStyle = '#5c422c'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(wx, wy - 5); ctx.lineTo(wx, wy); ctx.stroke();
+        ctx.fillStyle = 'rgba(130, 212, 240, 0.85)';
+        ctx.beginPath(); ctx.arc(wx, wy + 2, 4.2, Math.PI, 0); ctx.lineTo(wx + 4.2, wy + 5); ctx.lineTo(wx - 4.2, wy + 5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#d9483b';
+        ctx.beginPath(); ctx.moveTo(wx - 1.5, wy + 6); ctx.lineTo(wx + 1.5, wy + 6); ctx.lineTo(wx + 2 + sw, wy + 17); ctx.lineTo(wx - 1 + sw, wy + 17); ctx.closePath(); ctx.fill();
+      }
+
+      // Crafted New Year Shimenawa & January Kadomatsu
       if (state.crafted.shimenawa && isReady('prop_shimenawa')) {
         ctx.drawImage(IMGS.prop_shimenawa, Math.round(x + w * 0.71 - 24), Math.round(y + h * 0.63), 48, 24);
       }
-
-      // January Twin New Year Kadomatsu (門松) flanking front entrance!
       if (month.num === 1 && isReady('prop_kadomatsu')) {
         [x + w * 0.61, x + w * 0.82].forEach((kx) => {
           this.drawSpriteBottom(ctx, 'prop_kadomatsu', kx, y + h - 4, 24, true);
         });
       }
 
+      // Cozy hearth woodsmoke rising from roof when hearth is lit
       if (state.restorations.light_hearth) {
         for (let i = 0; i < 4; i++) {
           const p = (timeSec * 0.55 + i * 0.25) % 1;

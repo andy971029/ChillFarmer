@@ -229,10 +229,11 @@ window.ChillFarmer = window.ChillFarmer || {};
     if (!s) return;
     const now = ctx.currentTime;
     const T = CF.TILE;
-    const hr = CF.HOUSE_RECT;
-    const px = s.player.x / T;
-    const py = s.player.y / T;
-    const inside = px >= hr.x1 && px <= hr.x2 && py >= hr.y1 && py <= hr.y2;
+    const inside = s.scene === 'house';
+    const refX = inside && s.outdoorReturn ? s.outdoorReturn.x : s.player.x;
+    const refY = inside && s.outdoorReturn ? s.outdoorReturn.y : s.player.y;
+    const px = refX / T;
+    const py = refY / T;
 
     // 1. Steady Rain Bed (softly muffled indoors!)
     const rainTarget = s.weather === 'rain' ? (inside ? 0.018 : 0.042) : 0.0001;

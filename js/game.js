@@ -113,8 +113,72 @@ window.ChillFarmer = window.ChillFarmer || {};
       this.dpr = dpr;
       this.canvas.width = Math.floor(this.viewW * dpr);
       this.canvas.height = Math.floor(this.viewH * dpr);
-      // Responsive cinematic zoom: mobile portrait sees full Kominka + yard cleanly!
-      this.zoom = this.viewW < 600 ? 1.05 : this.viewW < 960 ? 1.25 : 1.45;
+      this.updateZoomForScene();
+    },
+
+    updateZoomForScene() {
+      const s = CF.State && CF.State.data;
+      if (s && s.scene === 'house') {
+        // Fit spacious 576x342 indoor room gracefully on both Desktop (1280x720) & Mobile (390x844)!
+        this.zoom = this.viewW < 600 ? 1.08 : this.viewW < 960 ? 1.38 : 1.68;
+      } else {
+        this.zoom = this.viewW < 600 ? 1.05 : this.viewW < 960 ? 1.25 : 1.45;
+      }
+    },
+
+    enterHouse() {
+      const s = CF.State.data;
+      if (!s || s.scene === 'house' || this.fadeDir !== 0) return;
+      CF.Audio.play('ui');
+      this.movePath = null;
+      this.moveTarget = null;
+      this.tappedPet = null;
+      s.activeChore = null;
+      s.player.moving = false;
+      s.player.sitting = false;
+      s.outdoorReturn = {
+        x: Math.max(20.6 * TILE, Math.min(24.2 * TILE, s.player.x)),
+        y: 15.15 * TILE
+      };
+      this.fadeDir = 1;
+      this.fadeCallback = () => {
+        s.scene = 'house';
+        s.player.x = 13.2 * TILE;
+        s.player.y = 8.15 * TILE;
+        s.player.dir = 'up';
+        s.player.sitting = false;
+        this.updateZoomForScene();
+        this.snapCamera();
+        CF.State.save();
+        CF.UI.refreshHUD();
+        const tier = s.homeTier || 1;
+        const label = tier >= 3 ? '職人雅居（Lv.3）' : tier >= 2 ? '溫馨古民家（Lv.2）' : '老舊古民家（Lv.1）';
+        CF.UI.toast(`進入 ${label} — 可於屋內「家居整修帳」逐步升級裝潢！`);
+      };
+    },
+
+    exitHouse() {
+      const s = CF.State.data;
+      if (!s || s.scene !== 'house' || this.fadeDir !== 0) return;
+      CF.Audio.play('ui');
+      this.movePath = null;
+      this.moveTarget = null;
+      s.activeChore = null;
+      s.player.moving = false;
+      s.player.sitting = false;
+      this.fadeDir = 1;
+      this.fadeCallback = () => {
+        s.scene = 'outdoor';
+        const ret = s.outdoorReturn || { x: 22.4 * TILE, y: 15.2 * TILE };
+        s.player.x = ret.x;
+        s.player.y = ret.y;
+        s.player.dir = 'down';
+        s.player.sitting = false;
+        this.updateZoomForScene();
+        this.snapCamera();
+        CF.State.save();
+        CF.UI.refreshHUD();
+      };
     },
 
     bindInput() {
@@ -128,7 +192,7 @@ window.ChillFarmer = window.ChillFarmer || {};
           else if (CF.State.data.fishing && CF.State.data.fishing.active) this.cancelFishing();
           return;
         }
-        if (CF.UI.modalOpen || CF.UI.dialogueOpen) return;
+        if (CF.UI.modalOpen || CF.UI.dialogueOpen || this.fadeDir > 0) return;
 
         if (e.code === 'KeyJ') { CF.UI.openJournal('calendar'); return; }
         if (e.code === 'KeyB') { CF.UI.openBag(); return; }
@@ -181,7 +245,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       const joyKnob = document.getElementById('joystick-knob');
 
       this.canvas.addEventListener('pointerdown', (e) => {
-        if (!this.started || CF.UI.modalOpen || CF.UI.dialogueOpen) return;
+        if (!this.started || CF.UI.modalOpen || CF.UI.dialogueOpen || this.fadeDir > 0) return;
         if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
         CF.Audio.unlock();
         CF.UI.closeDrawer();
@@ -256,7 +320,9 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     findPath(startPx, startPy, goalPx, goalPy) {
       const s = CF.State.data;
-      const W = CF.MAP_W, H = CF.MAP_H;
+      const inHouse = s && s.scene === 'house';
+      const W = inHouse ? CF.HOUSE_MAP.w : CF.MAP_W;
+      const H = inHouse ? CF.HOUSE_MAP.h : CF.MAP_H;
       const sx = Math.max(0, Math.min(W - 1, Math.floor(startPx / TILE)));
       const sy = Math.max(0, Math.min(H - 1, Math.floor(startPy / TILE)));
       const gx0 = Math.max(0, Math.min(W - 1, Math.floor(goalPx / TILE)));
@@ -264,15 +330,17 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       const walkable = (tx, ty) => !this.collidesPlayer(tx * TILE + 16, ty * TILE + 16);
 
-      // Build candidate goal tiles: exact tile if walkable; if solid interactive object (well/pond/bridge/house), pick adjacent walkable tile; if pure water/cliff, unreachable!
+      // Build candidate goal tiles: exact tile if walkable; if solid interactive object (well/pond/bridge/house/furniture), pick adjacent walkable tile
       const goals = [];
       let clickedSolid = false;
       if (walkable(gx0, gy0)) {
         goals.push([gx0, gy0]);
       } else {
-        const clickedTile = CF.World.tiles[gy0][gx0];
-        const isPureBarrier = clickedTile === CF.T.WATER || clickedTile === CF.T.WATERFALL || clickedTile === CF.T.CLIFF;
-        if (isPureBarrier) return null;
+        if (!inHouse) {
+          const clickedTile = CF.World.tiles[gy0][gx0];
+          const isPureBarrier = clickedTile === CF.T.WATER || clickedTile === CF.T.WATERFALL || clickedTile === CF.T.CLIFF;
+          if (isPureBarrier) return null;
+        }
         clickedSolid = true;
         // Prefer the 4 cardinal adjacent tiles first (~32px from object center, guaranteed inside tightened interaction radii!)
         const cardinals = [[0, 1], [0, -1], [-1, 0], [1, 0]];
@@ -287,14 +355,17 @@ window.ChillFarmer = window.ChillFarmer || {};
             if (nx >= 0 && ny >= 0 && nx < W && ny < H && walkable(nx, ny)) goals.push([nx, ny]);
           });
         }
-      const pe = CF.POND_ELLIPSE;
-      const inPondEllipse = ((goalPx - pe.cx) / (pe.rx + 6)) ** 2 + ((goalPy - pe.cy) / (pe.ry + 6)) ** 2 <= 1;
-      if (!goals.length && (clickedTile === CF.T.POND || clickedTile === CF.T.BRIDGE || inPondEllipse)) {
-          for (let dy = -2; dy <= 2; dy++) {
-            for (let dx = -2; dx <= 2; dx++) {
-              if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
-              const nx = gx0 + dx, ny = gy0 + dy;
-              if (nx >= 0 && ny >= 0 && nx < W && ny < H && walkable(nx, ny)) goals.push([nx, ny]);
+        if (!inHouse) {
+          const clickedTile = CF.World.tiles[gy0][gx0];
+          const pe = CF.POND_ELLIPSE;
+          const inPondEllipse = ((goalPx - pe.cx) / (pe.rx + 6)) ** 2 + ((goalPy - pe.cy) / (pe.ry + 6)) ** 2 <= 1;
+          if (!goals.length && (clickedTile === CF.T.POND || clickedTile === CF.T.BRIDGE || inPondEllipse)) {
+            for (let dy = -2; dy <= 2; dy++) {
+              for (let dx = -2; dx <= 2; dx++) {
+                if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
+                const nx = gx0 + dx, ny = gy0 + dy;
+                if (nx >= 0 && ny >= 0 && nx < W && ny < H && walkable(nx, ny)) goals.push([nx, ny]);
+              }
             }
           }
         }
@@ -406,10 +477,17 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       const isInteractiveTap = this.isTapOnInteractable(wx, wy, s);
       // Remember explicit tap on Azuki/Hana so direct pet tap ALWAYS lets you pet them even near other objects!
-      if (Math.hypot(s.dog.x - wx, (s.dog.y - 8) - wy) <= 22) this.tappedPet = 'dog';
-      else if (Math.hypot(s.cat.x - wx, (s.cat.y - 8) - wy) <= 22) this.tappedPet = 'cat';
+      if (s.scene !== 'house' && Math.hypot(s.dog.x - wx, (s.dog.y - 8) - wy) <= 22) this.tappedPet = 'dog';
+      else if (s.scene !== 'house' && Math.hypot(s.cat.x - wx, (s.cat.y - 8) - wy) <= 22) this.tappedPet = 'cat';
       else this.tappedPet = null;
-      const res = this.findPath(p.x, p.y, wx, wy);
+
+      // Redirect taps on the upper painted Kominka doorway/porch cleanly to the front doorstep!
+      let goalX = wx, goalY = wy;
+      if (s.scene !== 'house' && wx >= 20.2 * TILE && wx <= 24.4 * TILE && wy >= 13.0 * TILE && wy <= 15.2 * TILE) {
+        goalX = CF.World.stations.houseDoor.x * TILE;
+        goalY = 15.35 * TILE;
+      }
+      const res = this.findPath(p.x, p.y, goalX, goalY);
       if (!res || !res.points.length) {
         this.movePath = null;
         this.moveTarget = null;
@@ -430,13 +508,27 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     isTapOnInteractable(wx, wy, s) {
+      const hit = (x, y, r = 20) => Math.hypot(x - wx, y - wy) <= r;
+      if (s.scene === 'house') {
+        const hs = CF.HOUSE_STATIONS;
+        if (s.dust.some((d) => !d.cleaned && hit((d.x + 0.45) * TILE, (d.y + 0.45) * TILE, 22))) return true;
+        const indoorRadii = [
+          ['exitDoor', 36], ['homeDesk', 28], ['futon', 34], ['teaTable', 34],
+          ['irori', 44], ['kamado', 36], ['waterJar', 28], ['workbench', 32], ['stoneMill', 26]
+        ];
+        for (let i = 0; i < indoorRadii.length; i++) {
+          const pt = hs[indoorRadii[i][0]];
+          if (pt && hit(pt.x * TILE, pt.y * TILE, indoorRadii[i][1])) return true;
+        }
+        if (s.homeUpgrades && s.homeUpgrades.pantry && hit(hs.pantry.x * TILE, hs.pantry.y * TILE, 28)) return true;
+        return false;
+      }
+
       const st = CF.World.stations;
       const month = CF.MONTHS[s.monthIndex];
-      const hit = (x, y, r = 20) => Math.hypot(x - wx, y - wy) <= r;
       const npcs = CF.World.getNpcPositions(s);
       if (hit(npcs.villageHead.x, npcs.villageHead.y - 16, 22) || hit(npcs.oldLady.x, npcs.oldLady.y - 16, 22) || hit(npcs.peddler.x, npcs.peddler.y - 16, 22) || hit(npcs.miko.x, npcs.miko.y - 16, 22)) return true;
       if (hit(s.dog.x, s.dog.y - 8, 20) || hit(s.cat.x, s.cat.y - 8, 20)) return true;
-      if (s.dust.some((d) => !d.cleaned && hit((d.x + 0.45) * TILE, (d.y + 0.45) * TILE, 18))) return true;
       if (s.weeds.some((w) => !w.cleared && hit((w.x + 0.5) * TILE, (w.y + 0.55) * TILE, 18))) return true;
       if (s.logs.some((l) => !l.chopped && hit((l.x + 0.5) * TILE, (l.y + 0.55) * TILE, 20))) return true;
       if (s.forage.some((f) => !f.picked && hit((f.x + 0.5) * TILE, (f.y + 0.55) * TILE, 18))) return true;
@@ -446,10 +538,10 @@ window.ChillFarmer = window.ChillFarmer || {};
       // Exact curved Koi pond ellipse tap check
       const pe = CF.POND_ELLIPSE;
       if (((wx - pe.cx) / 84) ** 2 + ((wy - pe.cy) / 62) ** 2 <= 1) return true;
+      // Front doorway to enter house!
+      if (wx >= 20.2 * TILE && wx <= 24.4 * TILE && wy >= 13.0 * TILE && wy <= 15.2 * TILE) return true;
       const stationRadii = [
-        ['kamado', 22], ['waterJar', 18], ['workbench', 22], ['stoneMill', 20],
-        ['irori', 22], ['futon', 22], ['engawaSeat', 22], ['well', 26],
-        ['shrine', 30], ['bellTower', 26], ['pier', 24]
+        ['houseDoor', 32], ['well', 26], ['shrine', 30], ['bellTower', 26], ['pier', 24]
       ];
       for (let i = 0; i < stationRadii.length; i++) {
         const pt = st[stationRadii[i][0]];
@@ -457,14 +549,14 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
       if (hit((st.bench.x + 0.5) * TILE, (st.bench.y + 0.5) * TILE, 26)) return true;
       if (hit((st.festivalBench.x + 0.5) * TILE, (st.festivalBench.y + 0.5) * TILE, 26)) return true;
-      if (!s.restorations.repair_house && hit(st.houseRepair.x * TILE, st.houseRepair.y * TILE, 22)) return true;
+      if (!s.restorations.repair_house && hit(st.houseRepair.x * TILE, st.houseRepair.y * TILE, 24)) return true;
       if (!s.restorations.repair_bridge && hit(st.bridgeRepair.x * TILE, st.bridgeRepair.y * TILE, 24)) return true;
       if ((month.num === 6 || month.num === 7) && hit((st.hydrangea.x + 0.5) * TILE, (st.hydrangea.y + 0.5) * TILE, 22)) return true;
       if ((month.num === 7 || (month.num === 5 && s.crafted.koinobori)) && hit((st.flagpole.x + 0.5) * TILE, st.flagpole.y * TILE, 22)) return true;
       if (month.num === 10 && st.bonfire && hit(st.bonfire.x * TILE, st.bonfire.y * TILE, 22)) return true;
       if (month.num === 8 && st.festivalStall && hit(st.festivalStall.x * TILE, (st.festivalStall.y - 0.8) * TILE, 32)) return true;
       const dr = s.dryingRack || { drying: 0, ready: 0 };
-      if ((dr.ready > 0 || dr.drying > 0 || CF.State.getCount('persimmon') > 0 || month.season === 'autumn') && hit(st.dryingRack.x * TILE, st.dryingRack.y * TILE, 20)) return true;
+      if ((dr.ready > 0 || dr.drying > 0 || CF.State.getCount('persimmon') > 0 || month.season === 'autumn') && hit(st.dryingRack.x * TILE, st.dryingRack.y * TILE, 24)) return true;
       const ftx = Math.floor(wx / TILE), fty = Math.floor(wy / TILE);
       const plot = s.plots[`${ftx},${fty}`];
       if (plot && !s.weeds.some((w) => !w.cleared && w.x === plot.x && w.y === plot.y) && this.getFarmActionInfo(plot)) return true;
@@ -472,9 +564,18 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     snapCamera() {
-      const p = CF.State.data.player;
+      const s = CF.State.data;
+      const p = s.player;
+      this.updateZoomForScene();
       const vw = this.viewW / this.zoom;
       const vh = this.viewH / this.zoom;
+      if (s.scene === 'house') {
+        const mw = CF.HOUSE_MAP.pxW;
+        const mh = CF.HOUSE_MAP.pxH;
+        this.camX = vw >= mw ? (mw - vw) / 2 : Math.max(-24, Math.min(mw - vw + 24, p.x - vw / 2));
+        this.camY = vh >= mh ? (mh - vh) / 2 : Math.max(-24, Math.min(mh - vh + 24, p.y - vh / 2));
+        return;
+      }
       this.camX = Math.max(0, Math.min(Math.max(0, CF.MAP_W * TILE - vw), p.x - vw / 2));
       this.camY = Math.max(0, Math.min(Math.max(0, CF.MAP_H * TILE - vh), p.y - vh / 2));
     },
@@ -513,7 +614,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       this.updateFireworks(dt);
       this.updateFloatingTexts(dt);
 
-      if (!this.started || CF.UI.modalOpen || CF.UI.dialogueOpen) return;
+      if (!this.started || CF.UI.modalOpen || CF.UI.dialogueOpen || this.fadeDir > 0) return;
 
       // Unhurried countryside clock
       s.timeMinutes = Math.min(1410, s.timeMinutes + dt * 0.65);
@@ -538,9 +639,11 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
 
       this.updatePlayer(dt);
-      this.updateDog(dt);
-      this.updateCat(dt);
-      this.updateBugs(dt);
+      if (s.scene !== 'house') {
+        this.updateDog(dt);
+        this.updateCat(dt);
+        this.updateBugs(dt);
+      }
       this.updateCamera(dt);
       this.updateContextTarget();
       CF.UI.updateActionFAB(s.activeTarget, null);
@@ -668,12 +771,17 @@ window.ChillFarmer = window.ChillFarmer || {};
 
         this.stepSoundCooldown -= dt;
         if (moved && this.stepSoundCooldown <= 0) {
-          const tx = Math.floor(p.x / TILE);
-          const ty = Math.floor(p.y / TILE);
-          const tType = (CF.World.tiles[ty] && CF.World.tiles[ty][tx] !== undefined) ? CF.World.tiles[ty][tx] : CF.T.GRASS;
-          const surface = (tType === CF.T.HOUSE_FLOOR || tType === CF.T.BRIDGE || tType === CF.T.PIER) ? 'wood'
-            : (tType === CF.T.STONE_STEP || tType === CF.T.SHRINE_FLOOR || tType === CF.T.PLAZA) ? 'stone'
-            : (tType === CF.T.PATH || tType === CF.T.FARM) ? 'dirt' : 'grass';
+          let surface = 'wood';
+          if (s.scene === 'house') {
+            surface = p.x >= 10.2 * TILE ? 'dirt' : 'wood';
+          } else {
+            const tx = Math.floor(p.x / TILE);
+            const ty = Math.floor(p.y / TILE);
+            const tType = (CF.World.tiles[ty] && CF.World.tiles[ty][tx] !== undefined) ? CF.World.tiles[ty][tx] : CF.T.GRASS;
+            surface = (tType === CF.T.HOUSE_FLOOR || tType === CF.T.BRIDGE || tType === CF.T.PIER) ? 'wood'
+              : (tType === CF.T.STONE_STEP || tType === CF.T.SHRINE_FLOOR || tType === CF.T.PLAZA) ? 'stone'
+              : (tType === CF.T.PATH || tType === CF.T.FARM) ? 'dirt' : 'grass';
+          }
           CF.Audio.playStep(surface);
           this.stepSoundCooldown = 0.28;
         }
@@ -791,11 +899,20 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     updateCamera(dt) {
-      const p = CF.State.data.player;
+      const s = CF.State.data;
+      const p = s.player;
       const vw = this.viewW / this.zoom;
       const vh = this.viewH / this.zoom;
-      const tx = Math.max(0, Math.min(Math.max(0, CF.MAP_W * TILE - vw), p.x - vw / 2));
-      const ty = Math.max(0, Math.min(Math.max(0, CF.MAP_H * TILE - vh), p.y - vh / 2));
+      let tx, ty;
+      if (s.scene === 'house') {
+        const mw = CF.HOUSE_MAP.pxW;
+        const mh = CF.HOUSE_MAP.pxH;
+        tx = vw >= mw ? (mw - vw) / 2 : Math.max(-24, Math.min(mw - vw + 24, p.x - vw / 2));
+        ty = vh >= mh ? (mh - vh) / 2 : Math.max(-24, Math.min(mh - vh + 24, p.y - vh / 2));
+      } else {
+        tx = Math.max(0, Math.min(Math.max(0, CF.MAP_W * TILE - vw), p.x - vw / 2));
+        ty = Math.max(0, Math.min(Math.max(0, CF.MAP_H * TILE - vh), p.y - vh / 2));
+      }
       const lerp = 1 - Math.exp(-8 * dt);
       this.camX += (tx - this.camX) * lerp;
       this.camY += (ty - this.camY) * lerp;
@@ -804,11 +921,100 @@ window.ChillFarmer = window.ChillFarmer || {};
     updateContextTarget() {
       const s = CF.State.data;
       const p = s.player;
-      const st = CF.World.stations;
       const month = CF.MONTHS[s.monthIndex];
       const candidates = [];
       const add = (dist, priority, shortLabel, tool, action, tileX, tileY, wx, wy, hint) =>
         candidates.push({ dist, priority, shortLabel, tool, action, tileX, tileY, wx, wy, hint: hint || '' });
+
+      // Dedicated Indoor House Scene Interactions!
+      if (s.scene === 'house') {
+        const hs = CF.HOUSE_STATIONS;
+
+        // 1. Exit Genkan Doorway (bottom-right steps)
+        const exDist = Math.hypot(hs.exitDoor.x * TILE - p.x, hs.exitDoor.y * TILE - p.y);
+        if (exDist < 42 || p.y > 8.45 * TILE) {
+          add(exDist, 14, '出門', 'hand', () => this.exitHouse(), undefined, undefined, hs.exitDoor.x * TILE, (hs.exitDoor.y - 0.5) * TILE, '返回古民家庭院');
+        }
+
+        // 2. Home Renovation & Furnishing Desk (家居整修帳)
+        const hdDist = Math.hypot(hs.homeDesk.x * TILE - p.x, hs.homeDesk.y * TILE - p.y);
+        if (hdDist < 46) {
+          add(hdDist, 13, '裝潢升級', 'hammer', () => CF.UI.openHomeUpgrades(), undefined, undefined, hs.homeDesk.x * TILE, (hs.homeDesk.y - 0.85) * TILE, `古民家 Lv.${s.homeTier || 1}・升級房間與添購家具`);
+        }
+
+        // 3. Indoor Dust Mounds
+        s.dust.forEach((d) => {
+          if (d.cleaned) return;
+          const dist = Math.hypot((d.x + 0.45) * TILE - p.x, (d.y + 0.45) * TILE - p.y);
+          if (dist < 42) add(dist, 12, '打掃', 'broom', () => this.cleanDust(d), undefined, undefined, (d.x + 0.45) * TILE, (d.y - 0.15) * TILE, '掃除積灰（耗4體力）');
+        });
+
+        // 4. Kamado Stove & Sunken Irori Hearth
+        const kmDist = Math.hypot(hs.kamado.x * TILE - p.x, hs.kamado.y * TILE - p.y);
+        const irDist = Math.hypot(hs.irori.x * TILE - p.x, hs.irori.y * TILE - p.y);
+        if (kmDist < 54 || irDist < 66) {
+          const useK = kmDist <= irDist;
+          const hx = (useK ? hs.kamado.x : hs.irori.x) * TILE;
+          const hy = ((useK ? hs.kamado.y : hs.irori.y) - 0.7) * TILE;
+          add(Math.min(kmDist, irDist), 12, s.restorations.light_hearth ? '料理' : '點灶火', 'cook', () => this.interactHearth(), undefined, undefined, hx, hy, s.restorations.light_hearth ? `柴火 ${s.hearthFuel}/${s.maxHearthFuel}｜水甕 ${s.kamadoWater}/${s.maxKamadoWater}` : '需 2 杉木點燃灶火');
+        }
+
+        // 5. Doma Ceramic Water Jar
+        const wjDist = Math.hypot(hs.waterJar.x * TILE - p.x, hs.waterJar.y * TILE - p.y);
+        if (wjDist < 48) {
+          add(wjDist, 12, s.kamadoWater >= s.maxKamadoWater ? '水甕已滿' : '填水入甕', 'water', () => this.interactWaterJar(), undefined, undefined, hs.waterJar.x * TILE, (hs.waterJar.y - 0.7) * TILE, `土間水甕 ${s.kamadoWater}/${s.maxKamadoWater}`);
+        }
+
+        // 6. Carpentry Workbench
+        const wbDist = Math.hypot(hs.workbench.x * TILE - p.x, hs.workbench.y * TILE - p.y);
+        if (wbDist < 50) {
+          add(wbDist, 12, 'DIY製作', 'hammer', () => CF.UI.openWorkbench(), undefined, undefined, hs.workbench.x * TILE, (hs.workbench.y - 0.8) * TILE, '木工作業台（耗6體力）');
+        }
+
+        // 7. Granite Stone Mill
+        const millDist = Math.hypot(hs.stoneMill.x * TILE - p.x, hs.stoneMill.y * TILE - p.y);
+        if (millDist < 44) {
+          add(millDist, 12, '脫穀石臼', 'mill', () => CF.UI.openStoneMill(), undefined, undefined, hs.stoneMill.x * TILE, (hs.stoneMill.y - 0.7) * TILE, `稻穗碾米（持有${CF.State.getCount('rice')}）`);
+        }
+
+        // 8. Futon Bed (Sleep)
+        const futonDist = Math.hypot(hs.futon.x * TILE - p.x, hs.futon.y * TILE - p.y);
+        if (futonDist < 54) {
+          add(futonDist, 12, '就寢', 'sleep', () => CF.UI.openSleepConfirm(), undefined, undefined, hs.futon.x * TILE, (hs.futon.y - 0.7) * TILE, '回滿體力・推進隔日/下月');
+        }
+
+        // 9. Low Tea Table / Kotatsu / Seasonal Indoor Rituals (Feb Setsubun, Sep Tsukimi)
+        const ttDist = Math.hypot(hs.teaTable.x * TILE - p.x, hs.teaTable.y * TILE - p.y);
+        if (ttDist < 54) {
+          if (month.num === 2 && !s.setsubunDone) {
+            add(ttDist, 12, '節分撒豆', 'sakura', () => this.doSetsubun(), undefined, undefined, hs.teaTable.x * TILE, (hs.teaTable.y - 0.8) * TILE, '2月節分行事（+30文）');
+          } else {
+            const restAmt = s.upgrades.tea_set ? 25 : s.upgrades.kotatsu ? 18 : 12;
+            const lbl = month.num === 9 ? '和室賞月' : s.upgrades.kotatsu ? '暖桌品茗' : '品茶小憩';
+            add(ttDist, 10, lbl, s.upgrades.tea_set ? 'tea_cup' : 'sit', () => this.sitScenic('engawa'), undefined, undefined, hs.teaTable.x * TILE, (hs.teaTable.y - 0.8) * TILE, s.dailyFlags.satScenic ? '和室茶桌歇息' : `品茶歇息 +${restAmt}體力`);
+          }
+        }
+
+        // 10. Upgraded Artisan Pantry Cabinet
+        if (s.homeUpgrades && s.homeUpgrades.pantry) {
+          const pnDist = Math.hypot(hs.pantry.x * TILE - p.x, hs.pantry.y * TILE - p.y);
+          if (pnDist < 48) {
+            add(pnDist, 11, '儲藏茶櫃', 'bag', () => CF.UI.openPantryModal(), undefined, undefined, hs.pantry.x * TILE, (hs.pantry.y - 0.9) * TILE, '原木茶櫃・查看行囊估值');
+          }
+        }
+
+        const slot = CF.UI.getSelectedSlot();
+        if (slot && slot.type === 'item' && CF.ITEMS[slot.id].category === 'dish') {
+          add(34, 1, '食用', CF.ITEMS[slot.id].icon, () => CF.UI.eatItem(slot.id), undefined, undefined, undefined, undefined, `${CF.ITEMS[slot.id].name} +${CF.ITEMS[slot.id].stamina}體力`);
+        }
+
+        if (!candidates.length) { s.activeTarget = null; return; }
+        candidates.sort((a, b) => (b.priority - a.priority) || (a.dist - b.dist));
+        s.activeTarget = candidates[0];
+        return;
+      }
+
+      const st = CF.World.stations;
 
       // NPCs (All villagers use unified "交談" interaction — actions/rewards/shop/chat chosen inside dialogue!)
       const npcs = CF.World.getNpcPositions(s);
@@ -825,12 +1031,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       const mikoDist = Math.hypot(npcs.miko.x - p.x, npcs.miko.y - p.y);
       if (mikoDist < 42) add(mikoDist, 13, '交談', 'talk', () => this.talkMiko(), undefined, undefined, npcs.miko.x, npcs.miko.y - 52, '稻荷神社巫女・楓');
 
-      // Interior Dust
-      s.dust.forEach((d) => {
-        if (d.cleaned) return;
-        const dist = Math.hypot((d.x + 0.45) * TILE - p.x, (d.y + 0.45) * TILE - p.y);
-        if (dist < 36) add(dist, 11, '打掃', 'broom', () => this.cleanDust(d), undefined, undefined, (d.x + 0.45) * TILE, (d.y - 0.1) * TILE, '掃除積灰（耗4體力）');
-      });
+      // Remove legacy outdoor dust check (dust is now strictly inside the dedicated house scene!)
 
       // Overgrown Tall Grass
       s.weeds.forEach((w) => {
@@ -890,47 +1091,22 @@ window.ChillFarmer = window.ChillFarmer || {};
         add(catDist, catPrio, s.cat.befriended ? '撫摸小花' : '餵三花貓', 'cat', () => { this.tappedPet = null; this.interactCat(); }, undefined, undefined, s.cat.x, s.cat.y - 36, s.cat.befriended ? `三花貓小花 ♥${s.cat.affection || 0}/5` : '餵新鮮溪魚收服');
       }
 
-      // Kominka Interior Stations
-      const kamadoDist = Math.hypot(st.kamado.x * TILE - p.x, st.kamado.y * TILE - p.y);
-      const iroriDist = Math.hypot(st.irori.x * TILE - p.x, st.irori.y * TILE - p.y);
-      if (kamadoDist < 40 || iroriDist < 40) {
-        const useKamado = kamadoDist <= iroriDist;
-        const hx = useKamado ? st.kamado.x * TILE : st.irori.x * TILE;
-        const hy = (useKamado ? st.kamado.y : st.irori.y) * TILE - 22;
-        add(Math.min(kamadoDist, iroriDist), 12, s.restorations.light_hearth ? '料理' : '點灶火', 'cook', () => this.interactHearth(), undefined, undefined, hx, hy, s.restorations.light_hearth ? `柴火 ${s.hearthFuel}/${s.maxHearthFuel}｜水甕 ${s.kamadoWater}/${s.maxKamadoWater}` : '需 2 杉木點燃灶火');
+      // Kominka Front Doorway (Enter dedicated indoor house scene!) & Outdoor Porch Stations
+      const doorDist = Math.hypot(st.houseDoor.x * TILE - p.x, st.houseDoor.y * TILE - p.y);
+      const atHouseDoor = (p.x >= 20.4 * TILE && p.x <= 24.4 * TILE && p.y >= 14.4 * TILE && p.y <= 15.9 * TILE) || doorDist < 42;
+      if (atHouseDoor) {
+        add(doorDist, 14, '進屋', 'hand', () => this.enterHouse(), undefined, undefined, st.houseDoor.x * TILE, 13.75 * TILE, `進入古民家（Lv.${s.homeTier || 1}・裝潢／料理／就寢）`);
       }
-
-      const wjDist = Math.hypot(st.waterJar.x * TILE - p.x, st.waterJar.y * TILE - p.y);
-      if (wjDist < 34) add(wjDist, 12, s.kamadoWater >= s.maxKamadoWater ? '水甕已滿' : '填水入甕', 'water', () => this.interactWaterJar(), undefined, undefined, st.waterJar.x * TILE + 8, st.waterJar.y * TILE - 18, `土間水甕 ${s.kamadoWater}/${s.maxKamadoWater}`);
-
-      const wbDist = Math.hypot(st.workbench.x * TILE - p.x, st.workbench.y * TILE - p.y);
-      if (wbDist < 38) add(wbDist, 12, 'DIY製作', 'hammer', () => CF.UI.openWorkbench(), undefined, undefined, st.workbench.x * TILE + 8, st.workbench.y * TILE - 18, '木工作業台（耗6體力）');
-
-      const millDist = Math.hypot(st.stoneMill.x * TILE - p.x, st.stoneMill.y * TILE - p.y);
-      if (millDist < 38) add(millDist, 12, '脫穀石臼', 'mill', () => CF.UI.openStoneMill(), undefined, undefined, st.stoneMill.x * TILE, st.stoneMill.y * TILE - 20, `稻穗碾米（持有${CF.State.getCount('rice')}）`);
 
       if (!s.restorations.repair_house) {
         const repDist = Math.hypot(st.houseRepair.x * TILE - p.x, st.houseRepair.y * TILE - p.y);
-        if (repDist < 38) add(repDist, 12, '修繕古民家', 'hammer', () => this.repairHouse(), undefined, undefined, st.houseRepair.x * TILE, st.houseRepair.y * TILE - 24, '需 2 杉木＋1 和紙');
+        if (repDist < 42 && p.x >= 23.6 * TILE) add(repDist, 13, '修繕古民家', 'hammer', () => this.repairHouse(), undefined, undefined, st.houseRepair.x * TILE, 13.9 * TILE, '需 2 杉木＋1 和紙（亦可進屋升級）');
       }
-
-      const futonDist = Math.hypot(st.futon.x * TILE - p.x, st.futon.y * TILE - p.y);
-      if (futonDist < 38) add(futonDist, 12, '就寢', 'sleep', () => CF.UI.openSleepConfirm(), undefined, undefined, st.futon.x * TILE, st.futon.y * TILE - 22, '回滿體力・推進隔日/下月');
 
       const dr = s.dryingRack || { drying: 0, ready: 0 };
       const drDist = Math.hypot(st.dryingRack.x * TILE - p.x, st.dryingRack.y * TILE - p.y);
-      if (drDist < 36 && (dr.ready > 0 || dr.drying > 0 || CF.State.getCount('persimmon') > 0 || month.season === 'autumn')) {
-        add(drDist, 11, dr.ready > 0 ? '收吊柿乾' : '緣廊吊柿', 'persimmon', () => CF.UI.openDryingRack(), undefined, undefined, st.dryingRack.x * TILE, st.dryingRack.y * TILE - 32, dr.ready > 0 ? `可收 ${dr.ready} 串柿乾` : `晾曬中 ${dr.drying}/4`);
-      }
-
-      const engawaDist = Math.hypot(st.engawaSeat.x * TILE - p.x, st.engawaSeat.y * TILE - p.y);
-      if (engawaDist < 38) {
-        if (month.num === 2 && !s.setsubunDone) {
-          add(engawaDist, 11, '節分撒豆', 'sakura', () => this.doSetsubun(), undefined, undefined, st.engawaSeat.x * TILE, st.engawaSeat.y * TILE - 22, '2月節分行事（+30文）');
-        } else {
-          const restAmt = s.upgrades.tea_set ? 22 : 12;
-          add(engawaDist, 8, month.num === 9 ? '緣廊月見' : '坐緣廊', 'sit', () => this.sitScenic('engawa'), undefined, undefined, st.engawaSeat.x * TILE, st.engawaSeat.y * TILE - 20, s.dailyFlags.satScenic ? '古民家緣廊歇息' : `靜坐歇息 +${restAmt}體力`);
-        }
+      if (drDist < 42 && (dr.ready > 0 || dr.drying > 0 || CF.State.getCount('persimmon') > 0 || month.season === 'autumn')) {
+        add(drDist, 11, dr.ready > 0 ? '收吊柿乾' : '庭院吊柿', 'persimmon', () => CF.UI.openDryingRack(), undefined, undefined, st.dryingRack.x * TILE, (st.dryingRack.y - 0.9) * TILE, dr.ready > 0 ? `可收 ${dr.ready} 串柿乾` : `晾曬中 ${dr.drying}/4`);
       }
 
       // Courtyard Flagpole Ceremonies (May Koinobori & July Tanabata Wish!)
@@ -1507,6 +1683,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         onComplete: () => {
           CF.State.addItem('wood', -2);
           CF.State.addItem('washi_paper', -1);
+          CF.State.data.homeTier = Math.max(CF.State.data.homeTier || 1, 2);
           this.shakeTimer = 0.16;
           CF.State.completeRestoration('repair_house');
           this.spawnBurst(hr.x * TILE, (hr.y - 0.4) * TILE, '#fff5cc', 24);
@@ -1516,7 +1693,7 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     interactHearth() {
       const s = CF.State.data;
-      const km = CF.World.stations.kamado;
+      const km = CF.HOUSE_STATIONS.kamado;
       if (!s.restorations.light_hearth) {
         if (CF.State.getCount('wood') < 2) { CF.UI.toast('點燃土間竈門需要 2 份杉木柴火'); return; }
         this.startChore({
@@ -1537,7 +1714,7 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     interactWaterJar() {
       const s = CF.State.data;
-      const wj = CF.World.stations.waterJar;
+      const wj = CF.HOUSE_STATIONS.waterJar;
       if (s.kamadoWater >= s.maxKamadoWater) {
         CF.UI.toast(`土間水甕已裝滿山泉水（${s.kamadoWater}/${s.maxKamadoWater}），可直接至竈門料理！`);
         return;
@@ -1799,7 +1976,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       s.player.sitting = true;
       s.player.dir = 'down';
       const canRecover = !s.dailyFlags.satScenic;
-      const recoverAmt = (spot === 'engawa' && s.upgrades.tea_set) ? 22 : 12;
+      const recoverAmt = (spot === 'engawa' && s.upgrades.tea_set) ? 25 : (spot === 'engawa' && s.upgrades.kotatsu) ? 18 : 12;
       if (canRecover) {
         s.dailyFlags.satScenic = true;
         CF.State.recoverStamina(recoverAmt);
@@ -2063,6 +2240,8 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     sleepUntilNextDay() {
       this.clearTimers();
+      if (CF.State.data) CF.State.data.activeChore = null;
+      this.movePath = null; this.moveTarget = null;
       CF.Audio.play('sleep');
       this.fadeDir = 1;
       this.fadeCallback = () => {
@@ -2072,6 +2251,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         this.particles = [];
         this.fireworks = [];
         this.seedAmbientParticles();
+        this.updateZoomForScene();
         this.snapCamera();
         CF.UI.refreshHUD();
         CF.UI.renderQuickbar();
@@ -2081,6 +2261,8 @@ window.ChillFarmer = window.ChillFarmer || {};
 
     sleepUntilNextMonth() {
       this.clearTimers();
+      if (CF.State.data) CF.State.data.activeChore = null;
+      this.movePath = null; this.moveTarget = null;
       CF.Audio.play('sleep');
       this.fadeDir = 1;
       this.fadeCallback = () => {
@@ -2088,6 +2270,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         this.particles = [];
         this.fireworks = [];
         this.seedAmbientParticles();
+        this.updateZoomForScene();
         this.snapCamera();
         CF.UI.refreshHUD();
         CF.UI.renderQuickbar();
@@ -2186,7 +2369,8 @@ window.ChillFarmer = window.ChillFarmer || {};
       ctx.save();
       ctx.scale(this.dpr, this.dpr);
       ctx.imageSmoothingEnabled = false;
-      ctx.fillStyle = '#1b2419';
+      const inHouse = s.scene === 'house';
+      ctx.fillStyle = inHouse ? '#18130f' : '#1b2419';
       ctx.fillRect(0, 0, this.viewW, this.viewH);
 
       // World Space
@@ -2198,15 +2382,18 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       CF.Renderer.drawWorld(ctx, s, this.camX, this.camY, this.viewW, this.viewH, this.zoom, this.timeSec);
 
-      // World-space drifting cloud shadows & ground/water rain splashes (anchored to world!)
-      CF.Terrain.drawCloudShadows(ctx, this.timeSec, s.weather);
-      CF.Terrain.drawRainSplashes(ctx, s, this.camX, this.camY, this.viewW, this.viewH, this.zoom, this.timeSec);
+      // Outdoor-only cloud shadows & rain splashes (never bleed inside the dedicated house scene!)
+      if (!inHouse) {
+        CF.Terrain.drawCloudShadows(ctx, this.timeSec, s.weather);
+        CF.Terrain.drawRainSplashes(ctx, s, this.camX, this.camY, this.viewW, this.viewH, this.zoom, this.timeSec);
+      }
 
-      // Ambient & burst particles
+      // Ambient & burst particles (suppress outdoor ambient petals/snow inside house!)
       const isEvening = s.timeMinutes >= 960;
       for (let i = 0; i < this.particles.length; i++) {
         const pt = this.particles[i];
         if (pt.ambient) {
+          if (inHouse) continue;
           if (pt.kind === 'sakura') { ctx.fillStyle = '#ffd1e2'; ctx.fillRect(pt.x, pt.y, 4, 3); }
           else if (pt.kind === 'petal_green' || pt.kind === 'rain_leaf') { ctx.fillStyle = '#9be07b'; ctx.fillRect(pt.x, pt.y, 3, 3); }
           else if (pt.kind === 'maple') { ctx.fillStyle = pt.phase > 3 ? '#d94826' : '#eb8d2c'; ctx.fillRect(pt.x, pt.y, 4, 3); }
@@ -2225,45 +2412,54 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
       ctx.restore();
 
-      // Real Night/Dusk Cutout Lightmap + Rain
-      CF.Terrain.drawLightingAndWeather(ctx, this.viewW, this.viewH, s, this.camX, this.camY, this.zoom, this.timeSec);
+      // Lighting & Weather: outdoor full day/night+rain vs indoor cozy evening amber warmth!
+      if (inHouse) {
+        if (s.timeMinutes >= 1060) {
+          const t = Math.min(1, (s.timeMinutes - 1060) / 140);
+          ctx.fillStyle = `rgba(22, 16, 28, ${(0.22 * t).toFixed(3)})`;
+          ctx.fillRect(0, 0, this.viewW, this.viewH);
+        }
+      } else {
+        CF.Terrain.drawLightingAndWeather(ctx, this.viewW, this.viewH, s, this.camX, this.camY, this.zoom, this.timeSec);
+      }
 
-      // Fireworks
-      this.fireworks.forEach((fw) => {
-        ctx.globalAlpha = Math.max(0, fw.life / fw.maxLife);
-        ctx.fillStyle = fw.color;
-        ctx.fillRect(fw.x, fw.y, 4, 4);
-        ctx.globalAlpha = 1;
-      });
+      // Fireworks (outdoors only)
+      if (!inHouse) {
+        this.fireworks.forEach((fw) => {
+          ctx.globalAlpha = Math.max(0, fw.life / fw.maxLife);
+          ctx.fillStyle = fw.color;
+          ctx.fillRect(fw.x, fw.y, 4, 4);
+          ctx.globalAlpha = 1;
+        });
+      }
 
       // Clean World Overlays: NO permanent NPC/Pet name clutter!
-      // Only show (1) a subtle diegetic golden "!" seal above Village Head when intro/rewards await,
-      // and (2) a unified handcrafted Washi interaction bubble above the currently targeted interactable.
       if (this.started && !CF.UI.dialogueOpen && !CF.UI.modalOpen) {
-        const npcs = CF.World.getNpcPositions(s);
-        const unclaimedCnt = CF.State.getUnclaimedVillageQuests().length;
         const tgt = s.activeTarget;
-        const targetingVH = tgt && tgt.shortLabel === '交談' && tgt.wx === npcs.villageHead.x;
+        if (!inHouse) {
+          const npcs = CF.World.getNpcPositions(s);
+          const unclaimedCnt = CF.State.getUnclaimedVillageQuests().length;
+          const targetingVH = tgt && tgt.shortLabel === '交談' && tgt.wx === npcs.villageHead.x;
 
-        if ((unclaimedCnt > 0 || s.storyStep === 0) && !targetingVH) {
-          const bob = Math.sin(this.timeSec * 4.5) * 3;
-          const qx = Math.round((npcs.villageHead.x - this.camX) * this.zoom);
-          const qy = Math.round((npcs.villageHead.y - 54 - this.camY) * this.zoom + bob);
-          if (qx > 24 && qx < this.viewW - 24 && qy > 54 && qy < this.viewH - 110) {
-            ctx.save();
-            // Handcrafted vermilion/gold hanko diamond "!" quest marker
-            ctx.fillStyle = '#3b2416';
-            ctx.beginPath(); ctx.arc(qx, qy, 12, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = unclaimedCnt > 0 ? '#c44230' : '#e5b13a';
-            ctx.beginPath(); ctx.arc(qx, qy, 9.8, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = '#fff5cc';
-            ctx.lineWidth = 1.4;
-            ctx.stroke();
-            ctx.fillStyle = '#fffdf5';
-            ctx.font = '900 13px "Noto Sans TC", sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText('!', qx, qy + 4.5);
-            ctx.restore();
+          if ((unclaimedCnt > 0 || s.storyStep === 0) && !targetingVH) {
+            const bob = Math.sin(this.timeSec * 4.5) * 3;
+            const qx = Math.round((npcs.villageHead.x - this.camX) * this.zoom);
+            const qy = Math.round((npcs.villageHead.y - 54 - this.camY) * this.zoom + bob);
+            if (qx > 24 && qx < this.viewW - 24 && qy > 54 && qy < this.viewH - 110) {
+              ctx.save();
+              ctx.fillStyle = '#3b2416';
+              ctx.beginPath(); ctx.arc(qx, qy, 12, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = unclaimedCnt > 0 ? '#c44230' : '#e5b13a';
+              ctx.beginPath(); ctx.arc(qx, qy, 9.8, 0, Math.PI * 2); ctx.fill();
+              ctx.strokeStyle = '#fff5cc';
+              ctx.lineWidth = 1.4;
+              ctx.stroke();
+              ctx.fillStyle = '#fffdf5';
+              ctx.font = '900 13px "Noto Sans TC", sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText('!', qx, qy + 4.5);
+              ctx.restore();
+            }
           }
         }
 

@@ -217,18 +217,22 @@ window.ChillFarmer = window.ChillFarmer || {};
         if ($('btn-journal')) $('btn-journal').classList.toggle('has-badge', !!obj.isRewardReady);
       }
 
-      // Update Region Tag
-      const px = s.player.x / CF.TILE;
-      const py = s.player.y / CF.TILE;
-      const hr = CF.HOUSE_RECT;
+      // Update Region Tag (scene-aware!)
       let area = '古民家庭院';
-      if (px >= hr.x1 && px <= hr.x2 && py >= hr.y1 && py <= hr.y2) area = '古民家屋內';
-      else if (px <= 14 && py <= 13) area = '山丘稻荷神社與鐘樓';
-      else if (px >= 34 && py <= 22) area = '東山竹林與神木林';
-      else if (py >= 29 && px >= 35) area = '夏祭廣場與展望台';
-      else if (py >= 29) area = '青葉村・駄菓子屋';
-      else if (py >= 22) area = '清溪河畔與村橋';
-      else if (px >= 12 && px <= 20 && py >= 16 && py <= 21) area = '庭院農田';
+      if (s.scene === 'house') {
+        const tier = s.homeTier || 1;
+        const tLabel = tier >= 3 ? '職人雅居' : tier >= 2 ? '溫馨古民家' : '老舊古民家';
+        area = `古民家屋內・Lv.${tier} ${tLabel}`;
+      } else {
+        const px = s.player.x / CF.TILE;
+        const py = s.player.y / CF.TILE;
+        if (px <= 14 && py <= 13) area = '山丘稻荷神社與鐘樓';
+        else if (px >= 34 && py <= 22) area = '東山竹林與神木林';
+        else if (py >= 29 && px >= 35) area = '夏祭廣場與展望台';
+        else if (py >= 29) area = '青葉村・駄菓子屋';
+        else if (py >= 22) area = '清溪河畔與村橋';
+        else if (px >= 12 && px <= 20 && py >= 16 && py <= 21) area = '庭院農田';
+      }
       if (c.area !== area) { c.area = area; $('area-badge').textContent = area; }
     },
 
@@ -902,7 +906,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         CF.State.addItem('white_rice', 2);
         CF.Audio.play('mill');
         this.toast('石臼碾磨完成！獲得 2 份晶瑩「越光白米」（-3體力）');
-        CF.Game.spawnFloatingText('+2 越光白米', CF.World.stations.stoneMill.x * CF.TILE, (CF.World.stations.stoneMill.y - 0.8) * CF.TILE, '#fff9db');
+        CF.Game.spawnFloatingText('+2 越光白米', CF.HOUSE_STATIONS.stoneMill.x * CF.TILE, (CF.HOUSE_STATIONS.stoneMill.y - 0.8) * CF.TILE, '#fff9db');
         CF.State.save();
         this.refreshHUD();
         this.preserveScroll(() => this.openStoneMill());
@@ -976,11 +980,12 @@ window.ChillFarmer = window.ChillFarmer || {};
       const s = CF.State.data;
       const month = CF.MONTHS[s.monthIndex];
       const woodQty = CF.State.getCount('wood');
+      const cookStam = (s.homeUpgrades && s.homeUpgrades.big_kamado) ? 2 : 3;
       body.innerHTML = `
         <div class="section-note" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
           <div>
             <strong>竈門柴火：${s.hearthFuel}/${s.maxHearthFuel}</strong> ｜ <strong>土間水甕：${s.kamadoWater}/${s.maxKamadoWater}</strong> ｜ <strong>體力：${s.stamina}</strong><br/>
-            <span style="font-size:13.5px; color:var(--ink-muted);">每道料理耗 3 體力與 1 柴火（炊湯茶飯類另耗 1 水甕山泉；水甕空時請於旁邊水甕倒水）。</span>
+            <span style="font-size:13.5px; color:var(--ink-muted);">每道料理耗 ${cookStam} 體力與 1 柴火${cookStam < 3 ? '（雙口大竈省力加成！）' : ''}（炊湯茶飯類另耗 1 水甕山泉）。</span>
           </div>
           <button id="btn-refuel-hearth" class="btn-small buy" ${woodQty < 1 || s.hearthFuel >= s.maxHearthFuel ? 'disabled' : ''}>添柴 +4（耗1杉木）</button>
         </div>
@@ -1005,7 +1010,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         const hasIng = Object.entries(rec.ingredients).every(([ingId, qty]) => CF.State.getCount(ingId) >= qty);
         const hasFuel = s.hearthFuel >= 1;
         const hasWater = !rec.needsWater || s.kamadoWater >= 1;
-        const hasStam = s.stamina >= 3;
+        const hasStam = s.stamina >= cookStam;
         const canCook = hasIng && hasFuel && hasWater && hasStam;
         const card = document.createElement('div');
         card.className = 'item-card';
@@ -1024,7 +1029,7 @@ window.ChillFarmer = window.ChillFarmer || {};
         btn.textContent = !hasIng ? '缺食材' : !hasFuel ? '缺柴火' : !hasWater ? '水甕空' : !hasStam ? '體力不足' : '烹飪';
         btn.disabled = !canCook;
         btn.addEventListener('click', () => {
-          if (!CF.State.spendStamina(3)) { CF.Game.warnTired(); return; }
+          if (!CF.State.spendStamina(cookStam)) { CF.Game.warnTired(); return; }
           Object.entries(rec.ingredients).forEach(([ingId, qty]) => CF.State.addItem(ingId, -qty));
           s.hearthFuel = Math.max(0, s.hearthFuel - 1);
           if (rec.needsWater) {
@@ -1034,7 +1039,7 @@ window.ChillFarmer = window.ChillFarmer || {};
           CF.State.addItem(rec.output, 1);
           s.stats.dishesCooked += 1;
           CF.Audio.play('cook');
-          this.toast(`烹煮完成：${rec.name}（-3體力）`);
+          this.toast(`烹煮完成：${rec.name}（-${cookStam}體力）`);
           if (month.num === 2 && (rec.output === 'miso_soup' || rec.output === 'grilled_ayu')) CF.State.completeEvent('m02_irori');
           if (month.num === 9 && rec.output === 'dango') CF.State.completeEvent('m09_tsukimi');
           if (month.num === 10 && rec.output === 'yakiimo') CF.State.completeEvent('m10_harvest');
@@ -1096,6 +1101,119 @@ window.ChillFarmer = window.ChillFarmer || {};
         grid.appendChild(card);
       });
       body.appendChild(grid);
+    },
+
+    openHomeUpgrades() {
+      CF.Audio.play('ui');
+      const s = CF.State.data;
+      if (!s.homeUpgrades) s.homeUpgrades = { big_kamado: false, big_jar: false, tokonoma_art: false, pantry: false };
+      const tier = s.homeTier || 1;
+      const tierName = tier >= 3 ? '職人雅居（Lv.3）' : tier >= 2 ? '溫馨古民家（Lv.2）' : '老舊古民家（Lv.1）';
+      this.openModal('古民家裝潢與家園升級', 'hammer');
+      const body = $('modal-body');
+
+      const ownedCount = CF.HOME_UPGRADES.filter((u) => {
+        if (u.kind === 'tier') return tier >= u.targetTier;
+        if (u.kind === 'home') return !!s.homeUpgrades[u.flag];
+        return !!s.upgrades[u.flag];
+      }).length;
+
+      body.innerHTML = `
+        <div class="section-note">
+          <strong>目前家園等級：${tierName}</strong>（已完成 ${ownedCount}/${CF.HOME_UPGRADES.length} 項裝潢）<br/>
+          體力上限 <strong>${s.maxStamina}</strong>｜柴火上限 <strong>${s.maxHearthFuel}</strong>｜水甕容量 <strong>${s.maxKamadoWater}</strong>｜銅錢 <strong>${s.coins} 文</strong><br/>
+          <span style="font-size:13.5px; color:var(--ink-muted);">升級房間等級與添購家具都會即時改變屋內裝潢並提供永久生活加成！</span>
+        </div>
+      `;
+
+      const grid = document.createElement('div');
+      grid.className = 'grid-list';
+      CF.HOME_UPGRADES.forEach((u) => {
+        const done = u.kind === 'tier' ? tier >= u.targetTier
+          : u.kind === 'home' ? !!s.homeUpgrades[u.flag]
+          : !!s.upgrades[u.flag];
+        const lockedByTier = u.reqTier && tier < u.reqTier;
+        const reqEntries = Object.entries(u.req || {});
+        const hasMats = reqEntries.every(([id, q]) => CF.State.getCount(id) >= q);
+        const hasCoins = s.coins >= (u.coins || 0);
+        const canBuild = !done && !lockedByTier && hasMats && hasCoins;
+
+        const costParts = [];
+        if (u.coins > 0) costParts.push(`${u.coins} 文`);
+        reqEntries.forEach(([id, q]) => costParts.push(`${CF.ITEMS[id].name} ${CF.State.getCount(id)}/${q}`));
+
+        const card = document.createElement('div');
+        card.className = 'item-card' + (done ? ' done' : '');
+        card.innerHTML = `
+          <div class="item-info">
+            <div class="item-icon-box">${CF.Icons.svg(u.icon, 22)}</div>
+            <div>
+              <div class="item-title">${u.name}</div>
+              <div class="item-desc">${u.desc}</div>
+              <div class="item-meta">${done ? '已升級完工' : lockedByTier ? `需先升級至 Lv.${u.reqTier}` : `需求：${costParts.join('、')}`}</div>
+            </div>
+          </div>
+        `;
+        const btn = document.createElement('button');
+        btn.className = done ? 'btn-small' : 'btn-small buy';
+        btn.textContent = done ? '已完成' : lockedByTier ? '未解鎖' : (!hasCoins || !hasMats) ? '資材不足' : '升級施工';
+        btn.disabled = !canBuild;
+        btn.addEventListener('click', () => {
+          if (!canBuild) return;
+          if (u.coins > 0) s.coins -= u.coins;
+          reqEntries.forEach(([id, q]) => CF.State.addItem(id, -q));
+          if (u.kind === 'tier') {
+            s.homeTier = Math.max(s.homeTier || 1, u.targetTier);
+            if (u.targetTier >= 2) CF.State.completeRestoration('repair_house');
+            if (u.targetTier >= 3) {
+              s.maxStamina = 120;
+              s.stamina = Math.min(s.maxStamina, s.stamina + 20);
+            }
+          } else if (u.kind === 'home') {
+            s.homeUpgrades[u.flag] = true;
+            if (u.flag === 'big_kamado') s.maxHearthFuel = 14;
+            if (u.flag === 'big_jar') s.maxKamadoWater = 12;
+          } else {
+            s.upgrades[u.flag] = true;
+          }
+          CF.Audio.play('restore');
+          CF.Game.spawnBurst(s.player.x, s.player.y - 16, '#ffe57f', 22);
+          this.toast(`家園升級完成：「${u.name}」！`);
+          CF.State.save();
+          this.refreshHUD();
+          this.preserveScroll(() => this.openHomeUpgrades());
+        });
+        card.appendChild(btn);
+        grid.appendChild(card);
+      });
+      body.appendChild(grid);
+    },
+
+    openPantryModal() {
+      CF.Audio.play('ui');
+      this.openModal('原木農產儲藏茶櫃', 'bag');
+      const body = $('modal-body');
+      const s = CF.State.data;
+      const entries = Object.entries(s.inventory).filter(([id, qty]) => qty > 0 && CF.ITEMS[id]);
+      let totalSell = 0, totalItems = 0;
+      entries.forEach(([id, qty]) => {
+        totalItems += qty;
+        if (CF.ITEMS[id].sell) totalSell += CF.ITEMS[id].sell * qty;
+      });
+      const fishKinds = Object.keys(s.fishRecords || {}).length;
+      const photoCnt = Array.isArray(s.photoAlbum) ? s.photoAlbum.length : 0;
+      body.innerHTML = `
+        <div class="section-note">
+          <strong>行囊總計：${totalItems} 件物品</strong>（${entries.length} 種）｜<strong>行商預估收購總值：${totalSell} 文</strong><br/>
+          已記錄溪魚圖鑑 <strong>${fishKinds} 種</strong>｜珍藏山野寫真 <strong>${photoCnt} 張</strong>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin-top:10px;">
+          <button id="btn-pantry-bag" class="btn-primary small-btn">打開行囊背包</button>
+          <button id="btn-pantry-book" class="btn-secondary">查看圖鑑與寫真冊</button>
+        </div>
+      `;
+      $('btn-pantry-bag').addEventListener('click', () => this.openBag('all'));
+      $('btn-pantry-book').addEventListener('click', () => this.openJournal('dex'));
     },
 
     openShop(tab = 'buy', filter = 'all') {
@@ -1667,16 +1785,16 @@ window.ChillFarmer = window.ChillFarmer || {};
         ctx.beginPath(); ctx.arc(ox, oy, 8.5, 0, Math.PI * 2); ctx.stroke();
       }
 
-      // Crisp Player Pin (with smart offset label so it NEVER blocks landmark text!)
-      const ppx = (s.player.x / CF.TILE) * sx;
-      const ppy = (s.player.y / CF.TILE) * sy;
+      // Crisp Player Pin (shows Kominka pin cleanly when inside dedicated house scene!)
+      const ppx = (s.scene === 'house' ? 21.5 : (s.player.x / CF.TILE)) * sx;
+      const ppy = (s.scene === 'house' ? 11.2 : (s.player.y / CF.TILE)) * sy;
       ctx.fillStyle = 'rgba(212, 63, 47, 0.28)';
       ctx.beginPath(); ctx.arc(ppx, ppy, 11, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#d43f2f';
       ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#fffdf7'; ctx.lineWidth = 2; ctx.stroke();
 
-      const pinText = '你在這';
+      const pinText = s.scene === 'house' ? '你在屋內' : '你在這';
       ctx.font = 'bold 10px "Noto Sans TC", sans-serif';
       ctx.textAlign = 'center';
       const pillW = Math.max(42, Math.ceil(ctx.measureText(pinText).width) + 12);
@@ -1753,6 +1871,11 @@ window.ChillFarmer = window.ChillFarmer || {};
           <strong>操作方式</strong><br/>
           • <strong>手機觸控</strong>：在畫面左半邊任意滑動即浮現虛擬搖桿（也可點擊地面自動行走）；靠近物件出現互動標示後，點擊右側<strong>圓形動作按鈕</strong>即執行！<br/>
           • <strong>電腦鍵盤</strong>：WASD / 方向鍵移動、空白鍵 / E 執行動作、1–6 切換快捷列、J 手帳委託、M 地圖、B 行囊。
+        </div>
+        <div class="section-note">
+          <strong>古民家進屋與家園升級</strong><br/>
+          • <strong>進屋／出門</strong>：走到古民家正門口互動「<strong>進屋</strong>」即切換至獨立室內地圖，踩到屋內右下玄關踏階互動「<strong>出門</strong>」返回庭院。<br/>
+          • <strong>慢慢升級家裡</strong>：屋內設有「<strong>家居整修帳</strong>」，可逐步將古民家從 Lv.1 升級至 Lv.3 職人雅居（提升體力上限至 120），並添購雙口大竈、信樂燒水甕、和室暖桌、茶道茶組、山水掛軸與原木茶櫃！
         </div>
         <div class="section-note">
           <strong>垂釣、任務與村民交談</strong><br/>

@@ -19,10 +19,11 @@ window.ChillFarmer = window.ChillFarmer || {};
   }
 
   function initialDust() {
+    // Placed cleanly across the dedicated indoor Kominka room (18x11 tiles)!
     return [
-      { id: 'd1', x: 18.2, y: 12.2, cleaned: false },
-      { id: 'd2', x: 21.3, y: 11.5, cleaned: false },
-      { id: 'd3', x: 23.8, y: 11.9, cleaned: false }
+      { id: 'd1', x: 4.8, y: 7.4, cleaned: false },
+      { id: 'd2', x: 9.0, y: 6.9, cleaned: false },
+      { id: 'd3', x: 12.8, y: 6.4, cleaned: false }
     ];
   }
 
@@ -109,7 +110,11 @@ window.ChillFarmer = window.ChillFarmer || {};
     const T = CF.TILE;
 
     return {
-      version: 6,
+      version: 7,
+      scene: 'outdoor', // 'outdoor' | 'house' (dedicated indoor scene!)
+      homeTier: 1,      // 1: Old Kominka, 2: Renovated Kominka, 3: Deluxe Artisan Ryokan
+      homeUpgrades: { big_kamado: false, big_jar: false, tokonoma_art: false, pantry: false },
+      outdoorReturn: { x: 22.4 * T, y: 15.2 * T },
       year: 1,
       monthIndex: startMonthIndex,
       dayPart: 1, // 1 = 上旬, 2 = 中旬, 3 = 下旬 (3 days per month so multi-day crops mature in-season!)
@@ -278,8 +283,29 @@ window.ChillFarmer = window.ChillFarmer || {};
           if (merged.kamadoWater <= 0) { merged.kamadoWater = 4; merged.kamadoWaterFilled = true; }
         }
         merged.kamadoWaterFilled = merged.kamadoWater > 0;
+        if (merged.scene !== 'house' && merged.scene !== 'outdoor') merged.scene = 'outdoor';
+        // Sync homeTier & upgraded capacities cleanly across legacy saves!
+        if (merged.restorations && merged.restorations.repair_house && (merged.homeTier || 1) < 2) {
+          merged.homeTier = 2;
+        }
+        if (!Number.isInteger(merged.homeTier) || merged.homeTier < 1 || merged.homeTier > 3) merged.homeTier = 1;
+        merged.maxStamina = merged.homeTier >= 3 ? 120 : 100;
+        if (merged.stamina > merged.maxStamina) merged.stamina = merged.maxStamina;
+        merged.maxHearthFuel = (merged.homeUpgrades && merged.homeUpgrades.big_kamado) ? 14 : 8;
+        merged.maxKamadoWater = (merged.homeUpgrades && merged.homeUpgrades.big_jar) ? 12 : 6;
         merged.maxWater = merged.upgrades && merged.upgrades.copper_can ? 12 : 6;
         if (merged.water > merged.maxWater) merged.water = merged.maxWater;
+        // Migrate legacy v3-v6 outdoor dust coords (x > 16) into the dedicated indoor room map!
+        if (Array.isArray(merged.dust)) {
+          const freshDust = initialDust();
+          merged.dust.forEach((d, idx) => {
+            if (!isPlainObject(d)) return;
+            if (d.x > 15.5 && freshDust[idx]) {
+              d.x = freshDust[idx].x;
+              d.y = freshDust[idx].y;
+            }
+          });
+        }
         // Inventory & plots should keep saved user counts/crop progress rather than merging starter defaults back in
         if (isPlainObject(parsed.inventory)) {
           const cleanInv = {};
@@ -314,18 +340,28 @@ window.ChillFarmer = window.ChillFarmer || {};
         merged.activeTarget = null;
         merged.activeChore = null;
         merged.fishing = { active: false };
-        // Anti-stuck spawn rescue: if a saved player overlaps any solid collider, nudge onto safe open floor!
+        // Anti-stuck spawn rescue & legacy indoor-rect migration!
         if (CF.World && merged.player) {
           const px = merged.player.x, py = merged.player.y;
-          const stuck = CF.World.collidesWorldRect
-            ? CF.World.collidesWorldRect(px - 8, py, px + 8, py + 7, merged)
-            : false;
-          if (stuck) {
-            const hr = CF.HOUSE_RECT;
-            const inHouse = px >= hr.x1 * CF.TILE && px <= (hr.x2 + 1) * CF.TILE && py >= hr.y1 * CF.TILE && py <= (hr.y2 + 1) * CF.TILE;
-            merged.player.x = (inHouse ? 21.4 : 21.2) * CF.TILE;
-            merged.player.y = (inHouse ? 11.5 : 16.0) * CF.TILE;
+          const hr = CF.HOUSE_RECT;
+          const inLegacyHouse = merged.scene === 'outdoor' && px >= hr.x1 * CF.TILE && px <= (hr.x2 + 1) * CF.TILE && py >= hr.y1 * CF.TILE && py <= (hr.y2 + 0.6) * CF.TILE;
+          if (inLegacyHouse) {
+            merged.scene = 'house';
+            merged.player.x = 13.2 * CF.TILE;
+            merged.player.y = 7.9 * CF.TILE;
+          } else {
+            const stuck = CF.World.collidesWorldRect
+              ? CF.World.collidesWorldRect(px - 8, py, px + 8, py + 7, merged)
+              : false;
+            if (stuck) {
+              merged.player.x = (merged.scene === 'house' ? 9.2 : 22.0) * CF.TILE;
+              merged.player.y = (merged.scene === 'house' ? 7.4 : 15.6) * CF.TILE;
+            }
           }
+          // Rescue legacy pets trapped inside the now-solid outdoor Kominka footprint!
+          const inSolidHouse = (pt) => pt && pt.x >= 15.85 * CF.TILE && pt.x <= 27.15 * CF.TILE && pt.y >= 7.0 * CF.TILE && pt.y <= 14.6 * CF.TILE;
+          if (inSolidHouse(merged.cat)) { merged.cat.x = 24.5 * CF.TILE; merged.cat.y = 15.2 * CF.TILE; }
+          if (inSolidHouse(merged.dog)) { merged.dog.x = 20.5 * CF.TILE; merged.dog.y = 15.6 * CF.TILE; }
         }
         this.data = merged;
         return this.data;
@@ -447,16 +483,22 @@ window.ChillFarmer = window.ChillFarmer || {};
         s.bugs = spawnMonthlyBugs(month);
         s.wildlife = spawnWildlife();
         if (s.cat.befriended) {
-          s.cat.x = 24.4 * CF.TILE;
-          s.cat.y = 13.8 * CF.TILE;
+          s.cat.x = 24.5 * CF.TILE;
+          s.cat.y = 15.2 * CF.TILE;
         }
       }
       if (month.num === 5 && s.crafted.koinobori) this.completeEvent('m05_koinobori');
       if (month.num === 7 && s.crafted.tanabata) this.completeEvent('m07_tanabata');
 
-      // Wake up cleanly on open Tatami right beside the upper-left Futon (well clear of Irori pit at 19.95, 11.72!)
-      s.player.x = 18.2 * CF.TILE;
-      s.player.y = 11.4 * CF.TILE;
+      // Upgraded Tokonoma scroll grants a morning blessing!
+      if (s.homeUpgrades && s.homeUpgrades.tokonoma_art) {
+        s.coins += 15;
+      }
+
+      // Wake up cleanly inside your dedicated Kominka room right beside the Futon!
+      s.scene = 'house';
+      s.player.x = 5.5 * CF.TILE;
+      s.player.y = 5.5 * CF.TILE;
       s.player.dir = 'down';
       s.player.sitting = false;
 
@@ -532,26 +574,27 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       const doneSteps = CF.RESTORATIONS.filter((x) => r[x.id]).length;
       const totalSteps = CF.RESTORATIONS.length;
+      const inHouse = s.scene === 'house';
+      const doorX = st.houseDoor.x * T, doorY = st.houseDoor.y * T;
       if (s.storyStep === 0) {
         return { isRewardReady: false, badge: '序章', shortTitle: '與門前的青葉村村長交談', text: '與門前的青葉村村長交談', location: '古民家門前', targetX: npcs.villageHead.x, targetY: npcs.villageHead.y };
       }
       if (!r.clean_yard) {
         const w = s.weeds.find((x) => !x.cleared) || { x: 16, y: 18 };
         const n = Math.min(5, s.stats.weedsCleared);
-        return { isRewardReady: false, badge: `${n}/5`, shortTitle: '割除庭院高草', text: `割除庭院高草（${n}/5）`, location: '庭院農田', targetX: (w.x + 0.5) * T, targetY: (w.y + 0.5) * T };
+        return { isRewardReady: false, badge: `${n}/5`, shortTitle: inHouse ? '出門割除庭院高草' : '割除庭院高草', text: `割除庭院高草（${n}/5）`, location: '庭院農田', targetX: (w.x + 0.5) * T, targetY: (w.y + 0.5) * T };
       }
       if (!r.clean_house) {
         const cleanCnt = s.dust.filter((d) => d.cleaned).length;
-        const d = s.dust.find((x) => !x.cleaned) || { x: 21, y: 11.5 };
-        return { isRewardReady: false, badge: `${cleanCnt}/${s.dust.length}`, shortTitle: '打掃古民家屋內積灰', text: `打掃古民家積灰（${cleanCnt}/${s.dust.length}）`, location: '古民家屋內', targetX: (d.x + 0.4) * T, targetY: (d.y + 0.4) * T };
+        return { isRewardReady: false, badge: `${cleanCnt}/${s.dust.length}`, shortTitle: inHouse ? '清掃屋內積灰' : '進屋打掃古民家積灰', text: `進屋打掃古民家積灰（${cleanCnt}/${s.dust.length}）`, location: '古民家屋內', targetX: doorX, targetY: doorY };
       }
       if (!r.repair_house) {
         const w = Math.min(2, this.getCount('wood')), p = Math.min(1, this.getCount('washi_paper'));
-        return { isRewardReady: false, badge: `${doneSteps}/${totalSteps}`, shortTitle: '修繕古民家屋頂與障子', text: `修繕古民家（杉木 ${w}/2・和紙 ${p}/1）`, location: '古民家緣廊', targetX: st.houseRepair.x * T, targetY: st.houseRepair.y * T };
+        return { isRewardReady: false, badge: `${doneSteps}/${totalSteps}`, shortTitle: inHouse ? '在家居整修帳翻新古民家' : '進屋或於門前翻新古民家', text: `修繕古民家（杉木 ${w}/2・和紙 ${p}/1）`, location: '古民家', targetX: doorX, targetY: doorY };
       }
       if (!r.light_hearth) {
         const w = Math.min(2, this.getCount('wood'));
-        return { isRewardReady: false, badge: `木${w}/2`, shortTitle: '點燃屋內右側土間竈門', text: `在土間竈門生火（杉木 ${w}/2）`, location: '屋內右側土間', targetX: st.kamado.x * T, targetY: st.kamado.y * T };
+        return { isRewardReady: false, badge: `木${w}/2`, shortTitle: inHouse ? '在右側土間竈門生火' : '進屋點燃土間竈門', text: `進屋在土間竈門生火（杉木 ${w}/2）`, location: '古民家土間', targetX: doorX, targetY: doorY };
       }
       if (!r.repair_bridge) {
         const w = Math.min(3, this.getCount('wood'));
@@ -585,7 +628,7 @@ window.ChillFarmer = window.ChillFarmer || {};
           : m.num === 5 || m.num === 7 ? st.flagpole
           : m.num === 6 ? st.hydrangea
           : m.num === 4 ? st.bench
-          : st.engawaSeat;
+          : st.houseDoor;
         return { isRewardReady: false, badge: `${m.num}月`, shortTitle: m.eventName, text: `${m.eventName}`, location: evPos.name || '青葉村', targetX: evPos.x * T, targetY: evPos.y * T };
       }
       return { isRewardReady: false, badge: `${evDone}/12`, shortTitle: '悠閒山居慢活', text: `田園慢活中（行事 ${evDone}/12）`, location: '青葉村', targetX: null, targetY: null };
