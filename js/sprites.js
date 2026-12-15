@@ -52,7 +52,15 @@ window.ChillFarmer = window.ChillFarmer || {};
     prop_log: 'assets/prop_log.png',
     prop_rock: 'assets/prop_rock.png',
     prop_festival_stall: 'assets/prop_festival_stall.png',
-    prop_bench: 'assets/prop_bench.png'
+    prop_bench: 'assets/prop_bench.png',
+    // Unified 16-bit Wildlife & Forageables
+    wildlife_kingfisher: 'assets/wildlife_kingfisher.png',
+    wildlife_tanuki: 'assets/wildlife_tanuki.png',
+    wildlife_owl: 'assets/wildlife_owl.png',
+    forage_bamboo_shoot: 'assets/forage_bamboo_shoot.png',
+    forage_mushroom: 'assets/forage_mushroom.png',
+    forage_persimmon: 'assets/forage_persimmon.png',
+    forage_sansai: 'assets/forage_sansai.png'
   };
 
   const IMGS = {};
@@ -62,7 +70,7 @@ window.ChillFarmer = window.ChillFarmer || {};
   Object.entries(ASSET_URLS).forEach(([key, url]) => {
     const im = new Image();
     im.onload = () => { loadedCount++; };
-    im.src = url + '?v=8';
+    im.src = url + '?v=12';
     IMGS[key] = im;
   });
 
@@ -101,18 +109,27 @@ window.ChillFarmer = window.ChillFarmer || {};
       // 3. Tilled Soil Furrows & Hand-Shaded Crops
       this.drawFarmPlots(ctx, state, timeSec);
 
+      // Ground-plane target tile highlight (under characters so it never blocks the player's face!)
+      if (state.activeTarget && state.activeTarget.tileX !== undefined && !state.activeChore) {
+        const tx = state.activeTarget.tileX * TILE;
+        const ty = state.activeTarget.tileY * TILE;
+        ctx.strokeStyle = 'rgba(255, 248, 210, 0.78)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(tx + 1, ty + 1, TILE - 2, TILE - 2);
+      }
+
       // 4. Kominka Cutaway Interior (revealed seamlessly under fading roof!)
       this.drawKominkaInteriorLayer(ctx, state, month, timeSec);
 
       // 5. Depth-sorted entities, props, buildings, trees, characters & pets
       const drawables = [];
 
-      // Tall Grass (16-bit shaded PNG)
+      // Tall Grass (16-bit botanical clump PNG)
       state.weeds.forEach((w) => {
         if (!w.cleared) {
           drawables.push({
             y: (w.y + 0.85) * TILE,
-            draw: () => this.drawSpriteBottom(ctx, month.season === 'autumn' ? 'prop_grass_autumn' : 'prop_grass_green', (w.x + 0.5) * TILE, (w.y + 0.92) * TILE, 34, true)
+            draw: () => this.drawSpriteBottom(ctx, month.season === 'autumn' ? 'prop_grass_autumn' : 'prop_grass_green', (w.x + 0.5) * TILE, (w.y + 0.94) * TILE, 38, true)
           });
         }
       });
@@ -261,14 +278,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       // 8. Fishing line & bobber
       if (state.fishing && state.fishing.active) this.drawFishingLine(ctx, state.player, state.fishing, timeSec);
 
-      // 9. Target tile highlight & active chore progress ring
-      if (state.activeTarget && state.activeTarget.tileX !== undefined && !state.activeChore) {
-        const tx = state.activeTarget.tileX * TILE;
-        const ty = state.activeTarget.tileY * TILE;
-        ctx.strokeStyle = 'rgba(255, 248, 210, 0.82)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(tx + 1, ty + 1, TILE - 2, TILE - 2);
-      }
+      // 9. Active chore progress ring
       if (state.activeChore) {
         this.drawChoreProgressRing(ctx, state.player.x, state.player.y - 48, state.activeChore.progress);
       }
@@ -293,29 +303,46 @@ window.ChillFarmer = window.ChillFarmer || {};
         // Soft water reflection shadow under bridge
         ctx.fillStyle = 'rgba(20, 44, 58, 0.24)';
         ctx.fillRect(23 * TILE - 6, 24.4 * TILE, 80, 122);
-        ctx.drawImage(IMGS[bKey], Math.round(23 * TILE - 10), Math.round(23 * TILE - 4), 84, 198);
+        ctx.drawImage(IMGS[bKey], Math.round(23 * TILE - 10), Math.round(23 * TILE - 4), 84, 206);
       }
     },
 
     drawKoiPondLayer(ctx, state, timeSec) {
       const key = state.restorations.restore_pond ? 'pond_restored' : 'pond_dry';
-      const px0 = CF.POND_RECT.x1 * TILE - 6;
-      const py0 = CF.POND_RECT.y1 * TILE - 3;
+      const px0 = CF.POND_RECT.x1 * TILE - 10;
+      const py0 = CF.POND_RECT.y1 * TILE - 6;
       if (isReady(key)) {
-        ctx.drawImage(IMGS[key], px0, py0, 172, 134);
+        ctx.drawImage(IMGS[key], px0, py0, 180, 140);
       }
       if (state.restorations.restore_pond) {
-        const list = state.pondKoi && state.pondKoi.length ? state.pondKoi : [{ color: '#e64732', size: 1 }];
-        const cx0 = px0 + 86;
-        const cy0 = py0 + 68;
+        const list = state.pondKoi && state.pondKoi.length ? state.pondKoi : [{ color: '#e05334', size: 1 }];
+        const cx0 = px0 + 90;
+        const cy0 = py0 + 72;
         list.forEach((k, i) => {
-          const ang = timeSec * (0.7 + i * 0.14) + i * 2.1;
-          const cx = cx0 + Math.sin(ang) * 38;
-          const cy = cy0 + Math.cos(ang * 1.2) * 20;
-          const w = 8 + Math.min(5, k.size * 2);
-          const h = 4 + (k.size >= 2 ? 2 : 0);
-          px(ctx, cx, cy, w, h, k.color);
-          px(ctx, cx + 2, cy, Math.max(3, w / 3), h, '#ffffff');
+          const ang = timeSec * (0.65 + i * 0.13) + i * 2.1;
+          const vx = Math.cos(ang) * 34;
+          const vy = -Math.sin(ang * 1.2) * 18 * 1.2;
+          const cx = cx0 + Math.sin(ang) * 34;
+          const cy = cy0 + Math.cos(ang * 1.2) * 18;
+          const heading = Math.atan2(vy, vx);
+          const len = 6 + Math.min(4, k.size * 1.4);
+          const wid = 2.6 + (k.size >= 2 ? 0.8 : 0);
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(heading);
+          // Subtle underwater shadow
+          ctx.fillStyle = 'rgba(18, 42, 52, 0.28)';
+          ctx.beginPath(); ctx.ellipse(-1, 2, len, wid, 0, 0, Math.PI * 2); ctx.fill();
+          // Wagging tail fin
+          const wag = Math.sin(timeSec * 8 + i * 2) * 1.6;
+          ctx.fillStyle = '#f6efe4';
+          ctx.beginPath(); ctx.moveTo(-len + 1, 0); ctx.lineTo(-len - 4, -2.5 + wag); ctx.lineTo(-len - 4, 2.5 + wag); ctx.closePath(); ctx.fill();
+          // Tapered koi body + white Kohaku markings
+          ctx.fillStyle = k.color;
+          ctx.beginPath(); ctx.ellipse(0, 0, len, wid, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff9f0';
+          ctx.beginPath(); ctx.ellipse(-1.5, 0, len * 0.36, wid * 0.78, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
         });
       }
     },
@@ -573,64 +600,89 @@ window.ChillFarmer = window.ChillFarmer || {};
         const x = p.x * TILE;
         const y = p.y * TILE;
         if (p.tilled) {
-          // Organic rounded plowed soil mounds (NOT rigid squares!)
-          const soil = p.watered ? '#4a2e1a' : '#734b2c';
-          const ridge = p.watered ? '#362011' : '#59381f';
-          const hi = p.watered ? '#613f26' : '#8f633e';
+          // Soft organic plowed garden loam mounds matching tile_dirt palette
+          const soil = p.watered ? '#4e331f' : '#744f30';
+          const ridge = p.watered ? '#3b2415' : '#593b22';
+          const hi = p.watered ? '#64442b' : '#906743';
           ctx.fillStyle = soil;
           ctx.beginPath(); ctx.roundRect(x + 2, y + 3, TILE - 4, TILE - 6, 5); ctx.fill();
-          for (let ry = 7; ry < TILE - 5; ry += 7) {
-            px(ctx, x + 5, y + ry, TILE - 10, 2, hi);
-            px(ctx, x + 5, y + ry + 2, TILE - 10, 2, ridge);
+          ctx.strokeStyle = ridge;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          for (let ry = 8; ry < TILE - 5; ry += 7) {
+            ctx.fillStyle = hi; ctx.fillRect(x + 5, y + ry, TILE - 10, 2);
+            ctx.fillStyle = ridge; ctx.fillRect(x + 5, y + ry + 2, TILE - 10, 1.5);
           }
         }
         if (p.cropId) {
           const crop = CF.CROPS[p.cropId];
           const progress = p.growth / crop.days;
-          const sw = Math.sin(timeSec * 3 + p.x) * 1.2;
+          const sw = Math.sin(timeSec * 2.6 + p.x * 1.3 + p.y) * 1.0;
+          const cx = x + 16;
           if (progress < 0.5) {
-            px(ctx, x + 14, y + 17, 4, 8, '#3f7d36');
-            px(ctx, x + 9, y + 14, 6, 4, '#6dc25b');
-            px(ctx, x + 17, y + 14, 6, 4, '#6dc25b');
+            // Delicate shaded twin sprout leaves
+            softShadow(ctx, cx, y + 23, 5, 2, 0.2);
+            ctx.fillStyle = '#3b6b30';
+            ctx.fillRect(cx - 1, y + 17, 2, 6);
+            ctx.fillStyle = '#6db356';
+            ctx.beginPath();
+            ctx.ellipse(cx - 4 + sw * 0.4, y + 16, 4.2, 2.3, -0.35, 0, Math.PI * 2);
+            ctx.ellipse(cx + 4 + sw * 0.4, y + 16, 4.2, 2.3, 0.35, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#97d478';
+            ctx.fillRect(cx - 5, y + 15, 2, 1);
+            ctx.fillRect(cx + 3, y + 15, 2, 1);
           } else if (progress < 1) {
-            softShadow(ctx, x + 16, y + 24, 9, 3, 0.2);
-            px(ctx, x + 8 + sw, y + 10, 16, 13, '#33692c');
-            px(ctx, x + 10 + sw, y + 8, 12, 11, crop.leaf);
-            px(ctx, x + 13 + sw, y + 6, 6, 5, '#8cd672');
+            // Lush organic leafy rosette
+            softShadow(ctx, cx, y + 24, 9, 3.5, 0.22);
+            ctx.fillStyle = '#2d5726';
+            ctx.beginPath();
+            ctx.ellipse(cx + sw * 0.6, y + 18, 9, 6, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = crop.leaf;
+            ctx.beginPath();
+            ctx.ellipse(cx - 4 + sw * 0.6, y + 16, 5.5, 4, -0.3, 0, Math.PI * 2);
+            ctx.ellipse(cx + 4 + sw * 0.6, y + 16, 5.5, 4, 0.3, 0, Math.PI * 2);
+            ctx.ellipse(cx + sw * 0.6, y + 13, 5, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#94d474';
+            ctx.beginPath(); ctx.ellipse(cx + sw * 0.6, y + 12, 3, 2, 0, 0, Math.PI * 2); ctx.fill();
           } else {
-            softShadow(ctx, x + 16, y + 25, 11, 4, 0.26);
-            px(ctx, x + 6, y + 7, 20, 13, '#2b5924');
-            px(ctx, x + 8, y + 5, 16, 11, crop.leaf);
-            px(ctx, x + 10 + sw, y + 12, 12, 12, '#3b281c');
-            px(ctx, x + 11 + sw, y + 13, 10, 10, crop.color);
-            px(ctx, x + 13 + sw, y + 15, 3, 3, '#ffffff');
-            if (Math.sin(timeSec * 5 + p.x * 2) > 0.25) px(ctx, x + 23, y + 5, 3, 3, '#fff6a8');
+            // Mature organic shaded crop with foliage & soft harvest sparkle
+            softShadow(ctx, cx, y + 25, 11, 4, 0.25);
+            ctx.fillStyle = '#2b5224';
+            ctx.beginPath(); ctx.ellipse(cx, y + 16, 10, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = crop.leaf;
+            ctx.beginPath();
+            ctx.ellipse(cx - 5, y + 14, 5.5, 4, -0.35, 0, Math.PI * 2);
+            ctx.ellipse(cx + 5, y + 14, 5.5, 4, 0.35, 0, Math.PI * 2);
+            ctx.ellipse(cx, y + 11, 5.5, 3.8, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Rounded ripe vegetable / grain cluster with warm umber outline & specular highlight
+            ctx.fillStyle = '#47301e';
+            ctx.beginPath(); ctx.ellipse(cx + sw * 0.5, y + 19, 6.4, 5.8, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = crop.color;
+            ctx.beginPath(); ctx.ellipse(cx + sw * 0.5, y + 18.8, 5.3, 4.8, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(255, 252, 238, 0.72)';
+            ctx.beginPath(); ctx.ellipse(cx - 1.8 + sw * 0.5, y + 16.8, 2, 1.4, -0.3, 0, Math.PI * 2); ctx.fill();
+            if (Math.sin(timeSec * 4.5 + p.x * 2) > 0.35) {
+              ctx.fillStyle = '#fff7ba';
+              ctx.fillRect(x + 23, y + 6, 2, 4);
+              ctx.fillRect(x + 22, y + 7, 4, 2);
+            }
           }
         }
       });
     },
 
     drawForage(ctx, x, y, itemId, timeSec) {
-      const bob = Math.sin(timeSec * 3.5 + x) * 1.2;
-      softShadow(ctx, x + 16, y + 25, 9, 3, 0.22);
-      if (itemId === 'bamboo_shoot') {
-        px(ctx, x + 11, y + 10 + bob, 10, 15, '#47301b');
-        px(ctx, x + 12, y + 11 + bob, 8, 13, '#8a653d');
-        px(ctx, x + 14, y + 7 + bob, 4, 7, '#79ab46');
-      } else if (itemId === 'mushroom') {
-        px(ctx, x + 12, y + 16, 8, 9, '#ebe0cb');
-        px(ctx, x + 7, y + 9 + bob, 18, 9, '#4d2018');
-        px(ctx, x + 8, y + 10 + bob, 16, 7, '#ba4634');
-        px(ctx, x + 11, y + 12 + bob, 3, 2, '#fff3d6');
-        px(ctx, x + 18, y + 13 + bob, 3, 2, '#fff3d6');
-      } else if (itemId === 'persimmon') {
-        px(ctx, x + 10, y + 12 + bob, 12, 12, '#693212');
-        px(ctx, x + 11, y + 13 + bob, 10, 10, '#eb7723');
-        px(ctx, x + 13, y + 10 + bob, 6, 3, '#467a38');
-      } else {
-        px(ctx, x + 9, y + 12 + bob, 14, 11, '#26592b');
-        px(ctx, x + 10, y + 13 + bob, 12, 9, '#469c4c');
-        px(ctx, x + 13, y + 11 + bob, 6, 4, '#79cf74');
+      const bob = Math.sin(timeSec * 3.0 + x) * 0.9;
+      const key = itemId === 'bamboo_shoot' ? 'forage_bamboo_shoot'
+        : itemId === 'mushroom' ? 'forage_mushroom'
+        : itemId === 'persimmon' ? 'forage_persimmon'
+        : 'forage_sansai';
+      if (isReady(key)) {
+        this.drawSpriteBottom(ctx, key, x + 16, y + 26 + bob, 24, true);
       }
     },
 
@@ -639,40 +691,44 @@ window.ChillFarmer = window.ChillFarmer || {};
       const by = b.y + Math.cos(timeSec * 4.2 + b.seed) * (b.flying ? 7 : 0.5);
       const flap = Math.sin(timeSec * 18 + b.seed) > 0 ? 1 : 0;
       if (b.itemId === 'bug_butterfly') {
-        px(ctx, bx - 3, by - 2, 4, 4, '#fff9db');
-        if (flap) px(ctx, bx + 2, by - 3, 4, 4, '#fff9db');
+        ctx.fillStyle = 'rgba(255, 248, 212, 0.94)';
+        ctx.beginPath();
+        ctx.ellipse(bx - 2.5, by - 1, 3.2, flap ? 2.4 : 1.4, -0.3, 0, Math.PI * 2);
+        ctx.ellipse(bx + 2.5, by - 1, 3.2, flap ? 2.4 : 1.4, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#473626';
+        ctx.fillRect(bx - 0.5, by - 2.5, 1.2, 4);
       } else if (b.itemId === 'bug_dragonfly') {
-        px(ctx, bx - 4, by, 8, 2, '#e03c28');
-        if (flap) px(ctx, bx - 1, by - 4, 3, 10, 'rgba(255,255,255,0.72)');
+        ctx.fillStyle = 'rgba(235, 248, 255, 0.72)';
+        ctx.beginPath();
+        ctx.ellipse(bx, by - 3, 2, flap ? 4.5 : 3, 0, 0, Math.PI * 2);
+        ctx.ellipse(bx, by + 3, 2, flap ? 4.5 : 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#d44530';
+        ctx.fillRect(bx - 4, by - 1, 8, 2);
       } else if (b.itemId === 'bug_kabuto') {
-        px(ctx, bx - 3, by - 3, 7, 9, '#2b160c');
-        px(ctx, bx - 2, by - 2, 5, 7, '#4d2b18');
-        px(ctx, bx - 1, by - 6, 3, 4, '#241209');
+        ctx.fillStyle = '#3b2012';
+        ctx.beginPath(); ctx.ellipse(bx, by, 3.8, 4.8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#5c341d';
+        ctx.beginPath(); ctx.ellipse(bx - 0.6, by - 0.6, 2.2, 3, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#29150b';
+        ctx.fillRect(bx - 1, by - 7, 2, 3);
       } else {
-        px(ctx, bx - 2, by - 3, 5, 8, '#4a3520');
-        px(ctx, bx - 1, by - 2, 3, 6, '#876f50');
+        ctx.fillStyle = '#4f3a24';
+        ctx.beginPath(); ctx.ellipse(bx, by, 3, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(220, 232, 210, 0.65)';
+        ctx.beginPath(); ctx.ellipse(bx, by + 1, 2.6, 3.8, 0, 0, Math.PI * 2); ctx.fill();
       }
     },
 
     drawWildlife(ctx, w, timeSec) {
-      const bob = Math.sin(timeSec * 3 + w.x) > 0 ? 0 : 1;
-      softShadow(ctx, w.x, w.y + 8, 8, 3, 0.22);
-      if (w.photoId === 'photo_kingfisher') {
-        px(ctx, w.x - 5, w.y - 3 + bob, 10, 8, '#1a5a7a');
-        px(ctx, w.x - 4, w.y - 2 + bob, 8, 6, '#289fd6');
-        px(ctx, w.x - 2, w.y + 1 + bob, 6, 4, '#eb7c28');
-        px(ctx, w.x + 5, w.y - 1 + bob, 5, 2, '#242424');
-      } else if (w.photoId === 'photo_tanuki') {
-        px(ctx, w.x - 8, w.y - 4 + bob, 16, 12, '#473220');
-        px(ctx, w.x - 7, w.y - 3 + bob, 14, 10, '#856444');
-        px(ctx, w.x - 4, w.y - 1 + bob, 8, 6, '#ded0b6');
-        px(ctx, w.x - 3, w.y + bob, 2, 2, '#1f1a16');
-        px(ctx, w.x + 2, w.y + bob, 2, 2, '#1f1a16');
-      } else {
-        px(ctx, w.x - 6, w.y - 6 + bob, 12, 13, '#544232');
-        px(ctx, w.x - 5, w.y - 5 + bob, 10, 11, '#8c7258');
-        px(ctx, w.x - 4, w.y - 2 + bob, 3, 3, '#ffe36e');
-        px(ctx, w.x + 1, w.y - 2 + bob, 3, 3, '#ffe36e');
+      const bob = Math.sin(timeSec * 2.8 + w.x) > 0.3 ? -1 : 0;
+      const key = w.photoId === 'photo_kingfisher' ? 'wildlife_kingfisher'
+        : w.photoId === 'photo_tanuki' ? 'wildlife_tanuki'
+        : 'wildlife_owl';
+      const targetW = w.photoId === 'photo_tanuki' ? 32 : 26;
+      if (isReady(key)) {
+        this.drawSpriteBottom(ctx, key, w.x, w.y + 10 + bob, targetW, true);
       }
     },
 

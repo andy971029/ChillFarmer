@@ -16,54 +16,61 @@ window.ChillFarmer = window.ChillFarmer || {};
     return c;
   }
 
-  // Rich low-contrast painterly meadow tiles (smooth, calm, zero noisy grid seams!)
+  // Serene seamless painterly meadow tiles (low-contrast, zero repetitive grid seams or noisy white dots!)
   function bakeGrassTiles(month) {
     const variants = [];
     const [c0, c1, c2, cDark] = month.grass;
-    for (let v = 0; v < 6; v++) {
+    for (let v = 0; v < 12; v++) {
       const c = makeCanvas(TILE, TILE);
       const ctx = c.getContext('2d');
       ctx.fillStyle = c0;
       ctx.fillRect(0, 0, TILE, TILE);
 
-      // Gentle dithered organic patches
-      for (let py = 0; py < TILE; py += 4) {
-        for (let px = 0; px < TILE; px += 4) {
-          const h = hash(px + v * 37, py + v * 53);
-          if (h > 0.68) { ctx.fillStyle = c1; ctx.fillRect(px, py, 4, 4); }
-          else if (h < 0.22) { ctx.fillStyle = c2; ctx.fillRect(px, py, 3, 3); }
-        }
+      // Soft low-contrast organic dappled patches (subtle, never checkerboard!)
+      ctx.globalAlpha = 0.28;
+      for (let i = 0; i < 6; i++) {
+        const px = Math.floor(hash(i + v * 19, 13) * 26);
+        const py = Math.floor(hash(i + v * 31, 29) * 26);
+        const pw = 4 + Math.floor(hash(i * 3, v + 5) * 6);
+        const ph = 3 + Math.floor(hash(i * 7, v + 11) * 5);
+        ctx.fillStyle = i % 2 === 0 ? c1 : c2;
+        ctx.fillRect(px, py, pw, ph);
       }
+      ctx.globalAlpha = 1;
 
-      // Soft hand-shaded grass blade tufts
-      for (let b = 0; b < 3; b++) {
-        const bx = Math.floor(hash(b + v * 11, 3) * 24) + 3;
-        const by = Math.floor(hash(b + v * 17, 7) * 22) + 5;
+      // Delicate sporadic grass tufts (only 1-2 per tile, varied positions!)
+      const tuftCount = (v % 3 === 0) ? 2 : 1;
+      for (let b = 0; b < tuftCount; b++) {
+        const bx = 3 + Math.floor(hash(b * 13 + v * 41, 7) * 23);
+        const by = 4 + Math.floor(hash(b * 17 + v * 23, 19) * 22);
         ctx.fillStyle = cDark;
-        ctx.fillRect(bx, by + 1, 2, 3);
-        ctx.fillRect(bx + 3, by + 2, 2, 2);
+        ctx.globalAlpha = 0.42;
+        ctx.fillRect(bx, by + 2, 1, 2);
+        ctx.fillRect(bx + 2, by + 1, 1, 3);
+        ctx.fillRect(bx + 4, by + 2, 1, 2);
         ctx.fillStyle = c2;
-        ctx.fillRect(bx + 1, by, 2, 2);
+        ctx.globalAlpha = 0.52;
+        ctx.fillRect(bx + 1, by + 1, 1, 2);
+        ctx.fillRect(bx + 3, by, 1, 2);
       }
+      ctx.globalAlpha = 1;
 
-      if (month.num === 4 && v % 2 === 0) {
-        ctx.fillStyle = '#f7c2d4';
-        ctx.fillRect(6 + v * 3, 12, 3, 2);
-        ctx.fillRect(20, 22 - v * 2, 2, 2);
-      } else if ((month.num === 10 || month.num === 11) && v % 2 === 1) {
-        ctx.fillStyle = '#cf522b';
-        ctx.fillRect(8 + v * 2, 14, 3, 2);
-        ctx.fillStyle = '#e09034';
-        ctx.fillRect(21, 9 + v * 2, 2, 2);
-      } else if (month.season === 'winter') {
-        ctx.fillStyle = '#f4f9fc';
-        ctx.fillRect(4 + v * 3, 8, 9, 3);
-        ctx.fillStyle = '#b9cbd6';
-        ctx.fillRect(5 + v * 3, 11, 8, 1);
-      } else if (v === 2 || v === 5) {
-        ctx.fillStyle = month.season === 'summer' ? '#f5e169' : '#fff7cc';
-        ctx.fillRect(10 + v * 2, 18, 2, 2);
-        ctx.fillRect(22, 8 + v, 2, 2);
+      // Rare tasteful seasonal ground accents (~20% of tiles only, never noisy!)
+      if (month.num === 4 && (v === 2 || v === 9)) {
+        ctx.fillStyle = 'rgba(247, 198, 216, 0.85)';
+        ctx.fillRect(8 + v, 14, 2, 2);
+        if (v === 2) ctx.fillRect(21, 9, 2, 1);
+      } else if ((month.num === 10 || month.num === 11) && (v === 3 || v === 8)) {
+        ctx.fillStyle = v === 3 ? '#c75930' : '#d68f38';
+        ctx.fillRect(10 + v, 13, 3, 2);
+      } else if (month.season === 'winter' && v % 3 === 0) {
+        ctx.fillStyle = 'rgba(244, 249, 252, 0.85)';
+        ctx.fillRect(4 + (v % 5) * 2, 10 + (v % 3) * 4, 10, 3);
+        ctx.fillStyle = 'rgba(185, 203, 214, 0.7)';
+        ctx.fillRect(5 + (v % 5) * 2, 13 + (v % 3) * 4, 9, 1);
+      } else if (v === 5) {
+        ctx.fillStyle = month.season === 'summer' ? 'rgba(244, 224, 118, 0.85)' : 'rgba(252, 246, 214, 0.82)';
+        ctx.fillRect(13, 18, 2, 2);
       }
       variants.push(c);
     }
@@ -152,10 +159,14 @@ window.ChillFarmer = window.ChillFarmer || {};
 
   const NB_TILES = {
     dirt: new Image(),
-    flagstone: new Image()
+    flagstone: new Image(),
+    cliff: new Image(),
+    stoneStep: new Image()
   };
-  NB_TILES.dirt.src = 'assets/tile_dirt.png?v=10';
-  NB_TILES.flagstone.src = 'assets/tile_flagstone.png?v=10';
+  NB_TILES.dirt.src = 'assets/tile_dirt.png?v=12';
+  NB_TILES.flagstone.src = 'assets/tile_flagstone.png?v=12';
+  NB_TILES.cliff.src = 'assets/tile_cliff.png?v=12';
+  NB_TILES.stoneStep.src = 'assets/tile_stone_step.png?v=12';
   const tileReady = (im) => im && im.complete && im.naturalWidth > 0;
 
   const Terrain = {
@@ -198,7 +209,7 @@ window.ChillFarmer = window.ChillFarmer || {};
           const type = tiles[ty][tx];
           const x = tx * TILE;
           const y = ty * TILE;
-          const vIdx = Math.floor(hash(tx, ty) * 6) % 6;
+          const vIdx = Math.floor(hash(tx * 7 + ty * 3, ty * 11 + tx * 5) * 12) % 12;
 
           if (type === T.GRASS || type === T.POND || type === T.HOUSE_FLOOR) {
             ctx.drawImage(this.grassTiles[vIdx], x, y);
@@ -212,7 +223,16 @@ window.ChillFarmer = window.ChillFarmer || {};
             }
             this.drawPathEdges(ctx, tx, ty, x, y, tiles, month);
           } else if (type === T.CLIFF) {
-            ctx.drawImage(this.cliffTile, x, y);
+            if (tileReady(NB_TILES.cliff)) {
+              ctx.drawImage(NB_TILES.cliff, (tx % 2) * 32, 0, 32, 32, x, y, TILE, TILE);
+              // Soft overhanging seasonal grass lip at top of stone cliff
+              ctx.fillStyle = month.grass[1];
+              ctx.fillRect(x, y, TILE, 5);
+              ctx.fillStyle = month.grass[3];
+              ctx.fillRect(x, y + 4, TILE, 2);
+            } else {
+              ctx.drawImage(this.cliffTile, x, y);
+            }
           } else if (type === T.FARM) {
             if (tileReady(NB_TILES.dirt)) {
               const sx = (tx % 2) * 32, sy = (ty % 2) * 32;
@@ -224,12 +244,16 @@ window.ChillFarmer = window.ChillFarmer || {};
               ctx.fillRect(x, y, TILE, TILE);
             }
           } else if (type === T.STONE_STEP) {
-            ctx.fillStyle = '#6e6a60';
-            ctx.fillRect(x, y, TILE, TILE);
-            for (let sy = 0; sy < TILE; sy += 8) {
-              ctx.fillStyle = '#b5b0a5'; ctx.fillRect(x + 2, y + sy + 1, TILE - 4, 5);
-              ctx.fillStyle = '#d1ccc0'; ctx.fillRect(x + 3, y + sy + 1, TILE - 6, 2);
-              ctx.fillStyle = '#57534b'; ctx.fillRect(x + 1, y + sy + 6, TILE - 2, 2);
+            if (tileReady(NB_TILES.stoneStep)) {
+              ctx.drawImage(NB_TILES.stoneStep, 0, 0, 32, 32, x, y, TILE, TILE);
+            } else {
+              ctx.fillStyle = '#6e6a60';
+              ctx.fillRect(x, y, TILE, TILE);
+              for (let sy = 0; sy < TILE; sy += 8) {
+                ctx.fillStyle = '#b5b0a5'; ctx.fillRect(x + 2, y + sy + 1, TILE - 4, 5);
+                ctx.fillStyle = '#d1ccc0'; ctx.fillRect(x + 3, y + sy + 1, TILE - 6, 2);
+                ctx.fillStyle = '#57534b'; ctx.fillRect(x + 1, y + sy + 6, TILE - 2, 2);
+              }
             }
           } else if (type === T.SHRINE_FLOOR || type === T.PLAZA) {
             if (tileReady(NB_TILES.flagstone)) {
@@ -251,20 +275,47 @@ window.ChillFarmer = window.ChillFarmer || {};
     },
 
     drawFarmBedBorder(ctx) {
+      // Hand-crafted weathered cedar timber border + corner stakes matching bridge & bench palette!
       const fr = CF.FARM_RECT;
-      const x0 = fr.x1 * TILE - 4;
-      const y0 = fr.y1 * TILE - 4;
-      const w = (fr.x2 - fr.x1 + 1) * TILE + 8;
-      const h = (fr.y2 - fr.y1 + 1) * TILE + 8;
-      ctx.strokeStyle = '#3b2416';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(x0, y0, w, h);
-      ctx.strokeStyle = '#8f5f36';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(x0, y0, w, h);
-      ctx.strokeStyle = '#b88251';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(x0 - 1, y0 - 1, w + 2, h + 2);
+      const x0 = fr.x1 * TILE - 5;
+      const y0 = fr.y1 * TILE - 5;
+      const w = (fr.x2 - fr.x1 + 1) * TILE + 10;
+      const h = (fr.y2 - fr.y1 + 1) * TILE + 10;
+
+      // Ground contact shadow under garden bed frame
+      ctx.fillStyle = 'rgba(28, 22, 14, 0.22)';
+      ctx.fillRect(x0 + 2, y0 + h - 1, w - 2, 4);
+
+      const drawBeam = (bx, by, bw, bh, horiz) => {
+        ctx.fillStyle = '#473121';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = '#8b5e38';
+        ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
+        ctx.fillStyle = '#ad7b4c';
+        if (horiz) ctx.fillRect(bx + 1, by + 1, bw - 2, 2);
+        else ctx.fillRect(bx + 1, by + 1, 2, bh - 2);
+        ctx.fillStyle = '#634127';
+        if (horiz) {
+          for (let sx = bx + 28; sx < bx + bw - 12; sx += 32) ctx.fillRect(sx, by + 1, 1, bh - 2);
+        } else {
+          for (let sy = by + 28; sy < by + bh - 12; sy += 32) ctx.fillRect(bx + 1, sy, bw - 2, 1);
+        }
+      };
+
+      drawBeam(x0, y0, w, 6, true);
+      drawBeam(x0, y0 + h - 6, w, 6, true);
+      drawBeam(x0, y0, 6, h, false);
+      drawBeam(x0 + w - 6, y0, 6, h, false);
+
+      // Four sturdy cedar corner posts
+      [[x0 - 1, y0 - 2], [x0 + w - 7, y0 - 2], [x0 - 1, y0 + h - 7], [x0 + w - 7, y0 + h - 7]].forEach(([px, py]) => {
+        ctx.fillStyle = '#3d281a';
+        ctx.fillRect(px, py, 8, 9);
+        ctx.fillStyle = '#754d2d';
+        ctx.fillRect(px + 1, py + 1, 6, 7);
+        ctx.fillStyle = '#b88856';
+        ctx.fillRect(px + 1, py + 1, 6, 3);
+      });
     },
 
     drawPathEdges(ctx, tx, ty, x, y, tiles, month) {
@@ -295,14 +346,20 @@ window.ChillFarmer = window.ChillFarmer || {};
     drawWaterTile(ctx, tx, ty, x, y, isFall, tiles, month, timeSec) {
       const T = CF.T;
       const [wMain, wDeep, wFoam] = month.water;
-      // Seamless multi-depth mountain stream matching stone_well's turquoise palette (zero repeating mirror circles!)
+      // Rich layered turquoise-to-teal mountain stream matching stone_well & koi pond (NO tile seams!)
       ctx.fillStyle = wMain;
-      ctx.fillRect(x, y, TILE, TILE);
-      // Gentle horizontal water depth gradient across stream channel
+      ctx.fillRect(x, y, TILE + 0.75, TILE + 0.75);
+
+      // Smooth channel depth shading from shallow bank to mid-river current
       if (ty === 25 || ty === 26) {
         ctx.fillStyle = wDeep;
-        ctx.globalAlpha = 0.28;
-        ctx.fillRect(x, y, TILE, TILE);
+        ctx.globalAlpha = ty === 25 ? 0.30 : 0.22;
+        ctx.fillRect(x, y, TILE + 0.75, TILE + 0.75);
+        ctx.globalAlpha = 1;
+      } else if (ty === 27) {
+        ctx.fillStyle = wFoam;
+        ctx.globalAlpha = 0.14;
+        ctx.fillRect(x, y, TILE + 0.75, TILE + 0.75);
         ctx.globalAlpha = 1;
       }
 
@@ -312,58 +369,98 @@ window.ChillFarmer = window.ChillFarmer || {};
         return t === T.WATER || t === T.WATERFALL || t === T.BRIDGE || t === T.PIER;
       };
 
-      // Organic mossy stone embankment along North shoreline
+      // Real Nano Banana mossy stone masonry embankment along North bank!
       if (!isWet(tx, ty - 1)) {
-        ctx.fillStyle = '#4f483e'; ctx.fillRect(x, y, TILE, 7);
-        ctx.fillStyle = '#877f70'; ctx.fillRect(x + 1, y + 1, 13, 5); ctx.fillRect(x + 16, y + 1, 15, 5);
-        ctx.fillStyle = '#a8a090'; ctx.fillRect(x + 2, y + 1, 11, 2); ctx.fillRect(x + 17, y + 1, 12, 2);
-        if (month.season !== 'winter') { ctx.fillStyle = '#537d42'; ctx.fillRect(x + 11, y + 3, 6, 3); }
-        ctx.fillStyle = wDeep; ctx.fillRect(x, y + 7, TILE, 6);
-        ctx.fillStyle = wFoam; ctx.globalAlpha = 0.6; ctx.fillRect(x + 2, y + 8, TILE - 4, 2); ctx.globalAlpha = 1;
-      } else if (!isWet(tx, ty + 1)) {
-        // Soft mossy grass & stone lip along South shoreline
-        ctx.fillStyle = wDeep; ctx.fillRect(x, y + TILE - 8, TILE, 4);
-        ctx.fillStyle = '#756e60'; ctx.fillRect(x, y + TILE - 4, TILE, 4);
-        ctx.fillStyle = month.grass[1]; ctx.fillRect(x + 2, y + TILE - 3, 12, 3); ctx.fillRect(x + 18, y + TILE - 3, 12, 3);
-      } else {
-        // Deeper riverbed pebbles & organic water bands
-        const h = hash(tx, ty);
-        if (h < 0.35) {
-          ctx.fillStyle = wDeep;
-          ctx.beginPath();
-          ctx.ellipse(x + 14, y + 18, 7, 4, 0, 0, Math.PI * 2);
-          ctx.fill();
+        if (tileReady(NB_TILES.cliff)) {
+          ctx.drawImage(NB_TILES.cliff, (tx % 2) * 32, 12, 32, 14, x, y, TILE, 11);
+          ctx.fillStyle = month.grass[1];
+          ctx.fillRect(x, y, TILE, 3);
+          ctx.fillStyle = month.grass[3];
+          ctx.fillRect(x + 2, y + 3, 10, 1);
+          ctx.fillRect(x + 18, y + 3, 11, 1);
+        } else {
+          ctx.fillStyle = '#5c554a'; ctx.fillRect(x, y, TILE, 9);
+          ctx.fillStyle = '#8b8374'; ctx.fillRect(x + 1, y + 2, 14, 6); ctx.fillRect(x + 16, y + 2, 15, 6);
         }
+        // Deep water shadow cast beneath overhanging stone bank
+        ctx.fillStyle = 'rgba(24, 54, 68, 0.34)';
+        ctx.fillRect(x, y + 11, TILE, 6);
+        ctx.fillStyle = wFoam;
+        ctx.globalAlpha = 0.36;
+        ctx.fillRect(x + 3, y + 12, 12, 1);
+        ctx.fillRect(x + 19, y + 13, 9, 1);
+        ctx.globalAlpha = 1;
+      } else if (!isWet(tx, ty + 1)) {
+        // Soft natural mossy grass & river-stone South bank
+        ctx.fillStyle = 'rgba(28, 62, 74, 0.24)';
+        ctx.fillRect(x, y + TILE - 9, TILE, 4);
+        ctx.fillStyle = '#6c665a';
+        ctx.fillRect(x, y + TILE - 5, TILE, 5);
+        ctx.fillStyle = '#8d8678';
+        ctx.fillRect(x + 1, y + TILE - 5, 13, 2);
+        ctx.fillRect(x + 16, y + TILE - 5, 14, 2);
+        ctx.fillStyle = month.grass[0];
+        ctx.fillRect(x, y + TILE - 3, TILE, 3);
+        ctx.fillStyle = month.grass[1];
+        ctx.fillRect(x + 3, y + TILE - 4, 9, 2);
+        ctx.fillRect(x + 19, y + TILE - 4, 8, 2);
       }
 
       if (isFall) {
-        const flow = Math.floor((timeSec * 24) % 8);
-        for (let rx = 2; rx < TILE; rx += 6) {
-          ctx.fillStyle = wFoam; ctx.fillRect(x + rx, y + flow, 3, 18);
-          ctx.fillStyle = '#ffffff'; ctx.fillRect(x + rx, y + ((flow + 10) % 24), 2, 6);
+        // Soft organic foaming waterfall cascades (instead of blocky vertical bars!)
+        ctx.fillStyle = 'rgba(182, 232, 245, 0.42)';
+        ctx.fillRect(x, y, TILE, TILE);
+        for (let s = 0; s < 4; s++) {
+          const sx = x + 3 + s * 7;
+          const off = (timeSec * 34 + s * 11 + tx * 7) % TILE;
+          ctx.fillStyle = 'rgba(240, 252, 255, 0.72)';
+          ctx.fillRect(sx, y + Math.floor(off), 3, Math.min(10, TILE - Math.floor(off)));
+          if (off > 20) ctx.fillRect(sx, y, 3, Math.floor(off - 20));
         }
-        ctx.fillStyle = 'rgba(255,255,255,0.78)';
-        ctx.fillRect(x, y + TILE - 6, TILE, 6);
+        // Misty foam splash at waterfall base
+        ctx.fillStyle = 'rgba(235, 250, 255, 0.65)';
+        ctx.beginPath();
+        ctx.ellipse(x + 10, y + TILE - 4, 8, 4, 0, 0, Math.PI * 2);
+        ctx.ellipse(x + 22, y + TILE - 3, 9, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
       } else {
-        // Smooth flowing current streaks
-        const shift = (timeSec * 14 + tx * 9 + ty * 5) % TILE;
+        // Gentle sunlit flowing water shimmer (sparse, organic, non-repeating!)
+        const h = hash(tx * 13, ty * 19);
+        const shift = (timeSec * 12 + h * 32) % TILE;
         ctx.fillStyle = wFoam;
-        ctx.globalAlpha = 0.45;
-        ctx.fillRect(x + Math.floor(shift % 20), y + 13, 10, 2);
-        ctx.fillRect(x + Math.floor((shift + 13) % 20), y + 23, 8, 1.5);
+        ctx.globalAlpha = 0.28 + (h * 0.14);
+        const rx = Math.floor((x + shift) % TILE);
+        const len = 7 + Math.floor(h * 7);
+        ctx.fillRect(x + Math.min(TILE - len, rx), y + 10 + Math.floor(h * 12), len, 1.5);
+        if (h > 0.55) {
+          const rx2 = Math.floor((x + shift + 16) % TILE);
+          ctx.fillRect(x + Math.min(TILE - 6, rx2), y + 22, 6, 1);
+        }
         ctx.globalAlpha = 1;
       }
     },
 
-    drawCloudShadows(ctx, viewW, viewH, timeSec, weather) {
+    drawCloudShadows(ctx, timeSec, weather) {
       if (weather === 'rain' || weather === 'snow') return;
+      const worldW = CF.MAP_W * TILE;
+      const spanX = worldW + 520;
+      const clouds = [
+        { speed: 9.5, ox: 120, y: 190, rx: 145, ry: 54 },
+        { speed: 11.2, ox: 640, y: 470, rx: 165, ry: 60 },
+        { speed: 8.8, ox: 1180, y: 740, rx: 150, ry: 56 },
+        { speed: 10.4, ox: 410, y: 980, rx: 170, ry: 62 },
+        { speed: 9.0, ox: 1420, y: 310, rx: 135, ry: 48 }
+      ];
       ctx.save();
-      ctx.fillStyle = 'rgba(24, 38, 30, 0.06)';
-      for (let i = 0; i < 3; i++) {
-        const cx = ((timeSec * (11 + i * 3) + i * 480) % (viewW + 520)) - 260;
-        const cy = 90 + i * 210 + Math.sin(timeSec * 0.2 + i) * 30;
+      ctx.fillStyle = 'rgba(24, 38, 30, 0.055)';
+      for (let i = 0; i < clouds.length; i++) {
+        const cl = clouds[i];
+        const cx = ((timeSec * cl.speed + cl.ox) % spanX) - 260;
+        const cy = cl.y + Math.sin(timeSec * 0.14 + i * 1.7) * 14;
         ctx.beginPath();
-        ctx.ellipse(cx, cy, 195, 74, -0.18, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, cl.rx, cl.ry, -0.14, 0, Math.PI * 2);
+        ctx.ellipse(cx - cl.rx * 0.42, cy + cl.ry * 0.18, cl.rx * 0.58, cl.ry * 0.65, -0.1, 0, Math.PI * 2);
+        ctx.ellipse(cx + cl.rx * 0.44, cy - cl.ry * 0.12, cl.rx * 0.55, cl.ry * 0.62, -0.18, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();

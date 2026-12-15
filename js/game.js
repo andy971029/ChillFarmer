@@ -1432,6 +1432,9 @@ window.ChillFarmer = window.ChillFarmer || {};
 
       CF.Renderer.drawWorld(ctx, s, this.camX, this.camY, this.viewW, this.viewH, this.zoom, this.timeSec);
 
+      // World-space drifting cloud shadows (anchored to the ground, NEVER moving with camera!)
+      CF.Terrain.drawCloudShadows(ctx, this.timeSec, s.weather);
+
       // Ambient & burst particles
       const isEvening = s.timeMinutes >= 960;
       for (let i = 0; i < this.particles.length; i++) {
@@ -1455,8 +1458,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       }
       ctx.restore();
 
-      // Drifting cloud shadows & Real Night/Dusk Cutout Lightmap + Rain
-      CF.Terrain.drawCloudShadows(ctx, this.viewW, this.viewH, this.timeSec, s.weather);
+      // Real Night/Dusk Cutout Lightmap + Rain
       CF.Terrain.drawLightingAndWeather(ctx, this.viewW, this.viewH, s, this.camX, this.camY, this.zoom, this.timeSec);
 
       // Fireworks
