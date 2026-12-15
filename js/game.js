@@ -15,8 +15,11 @@ window.ChillFarmer = window.ChillFarmer || {};
     camX: 0,
     camY: 0,
     keys: {},
-    joy: { active: false, pointerId: null, ox: 0, oy: 0, dx: 0, dy: 0 },
+    joy: { active: false, pointerId: null, ox: 0, oy: 0, dx: 0, dy: 0, dragged: false, isTouchJoy: false },
     moveTarget: null,
+    movePath: null,
+    stuckTimer: 0,
+    lastProgressDist: Infinity,
     particles: [],
     fireworks: [],
     floatingTexts: [],
@@ -48,6 +51,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       CF.State.newGame();
       this.started = true;
       this.moveTarget = null;
+      this.movePath = null;
       this.particles = [];
       this.fireworks = [];
       this.floatingTexts = [];
@@ -62,6 +66,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       CF.State.load();
       this.started = true;
       this.moveTarget = null;
+      this.movePath = null;
       this.particles = [];
       this.fireworks = [];
       this.floatingTexts = [];
@@ -120,68 +125,202 @@ window.ChillFarmer = window.ChillFarmer || {};
         this.keys[e.code] = true;
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
           this.moveTarget = null;
+          this.movePath = null;
           CF.State.data.player.sitting = false;
         }
       });
 
       window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
 
-      // Dynamic Virtual Thumbstick (drag on left side) + Tap-to-Walk on Canvas!
+      // Dynamic Virtual Thumbstick (drag on left side) + Click-on-Release Tap-to-Walk!
       const joyBase = document.getElementById('joystick-base');
       const joyKnob = document.getElementById('joystick-knob');
 
       this.canvas.addEventListener('pointerdown', (e) => {
         if (!this.started || CF.UI.modalOpen || CF.UI.dialogueOpen) return;
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
         CF.Audio.unlock();
         CF.UI.closeDrawer();
         if (CF.State.data.fishing && CF.State.data.fishing.active) { this.reelFishing(); return; }
 
-        const isTouch = e.pointerType === 'touch';
-        if (isTouch && e.clientX < this.viewW * 0.55) {
-          this.joy = { active: true, pointerId: e.pointerId, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0, dragged: false };
-          joyBase.style.left = `${e.clientX}px`;
-          joyBase.style.top = `${e.clientY}px`;
-          joyKnob.style.transform = 'translate(-50%, -50%)';
-          joyBase.classList.remove('hidden');
-          this.canvas.setPointerCapture(e.pointerId);
-          return;
-        }
-
-        this.handleCanvasTap(e.clientX, e.clientY);
+        const isTouchJoy = e.pointerType === 'touch' && e.clientX < this.viewW * 0.55;
+        this.joy = {
+          active: true,
+          pointerId: e.pointerId,
+          ox: e.clientX,
+          oy: e.clientY,
+          dx: 0,
+          dy: 0,
+          dragged: false,
+          isTouchJoy
+        };
+        try { this.canvas.setPointerCapture(e.pointerId); } catch (err) {}
       });
 
       this.canvas.addEventListener('pointermove', (e) => {
         if (!this.joy.active || e.pointerId !== this.joy.pointerId) return;
-        const maxR = 42;
         const rx = e.clientX - this.joy.ox;
         const ry = e.clientY - this.joy.oy;
         const dist = Math.hypot(rx, ry);
-        if (dist > 8) {
+        if (dist > 12) {
+          if (!this.joy.dragged && this.joy.isTouchJoy) {
+            joyBase.style.left = `${this.joy.ox}px`;
+            joyBase.style.top = `${this.joy.oy}px`;
+            joyBase.classList.remove('hidden');
+          }
           this.joy.dragged = true;
-          this.moveTarget = null;
-          CF.State.data.player.sitting = false;
+          if (this.joy.isTouchJoy) {
+            this.moveTarget = null;
+            this.movePath = null;
+            CF.State.data.player.sitting = false;
+          }
         }
-        const clamped = Math.min(maxR, dist);
-        const ang = Math.atan2(ry, rx);
-        const kx = Math.cos(ang) * clamped;
-        const ky = Math.sin(ang) * clamped;
-        this.joy.dx = dist > 6 ? kx / maxR : 0;
-        this.joy.dy = dist > 6 ? ky / maxR : 0;
-        joyKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+        if (this.joy.isTouchJoy && this.joy.dragged) {
+          const maxR = 42;
+          const clamped = Math.min(maxR, dist);
+          const ang = Math.atan2(ry, rx);
+          const kx = Math.cos(ang) * clamped;
+          const ky = Math.sin(ang) * clamped;
+          this.joy.dx = kx / maxR;
+          this.joy.dy = ky / maxR;
+          joyKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+        }
       });
 
-      const endJoy = (e) => {
+      const endPointer = (e, cancelled) => {
         if (!this.joy.active || e.pointerId !== this.joy.pointerId) return;
-        const wasTap = !this.joy.dragged;
-        const tx = this.joy.ox, ty = this.joy.oy;
+        const wasClick = !cancelled && !this.joy.dragged;
+        const cx = e.clientX;
+        const cy = e.clientY;
         this.joy.active = false;
         this.joy.dx = 0;
         this.joy.dy = 0;
+        this.joy.isTouchJoy = false;
         joyBase.classList.add('hidden');
-        if (wasTap) this.handleCanvasTap(tx, ty);
+        joyKnob.style.transform = 'translate(-50%, -50%)';
+        if (wasClick) this.handleCanvasTap(cx, cy);
       };
-      this.canvas.addEventListener('pointerup', endJoy);
-      this.canvas.addEventListener('pointercancel', endJoy);
+      this.canvas.addEventListener('pointerup', (e) => endPointer(e, false));
+      this.canvas.addEventListener('pointercancel', (e) => endPointer(e, true));
+    },
+
+    findPath(startPx, startPy, goalPx, goalPy) {
+      const s = CF.State.data;
+      const W = CF.MAP_W, H = CF.MAP_H;
+      const sx = Math.max(0, Math.min(W - 1, Math.floor(startPx / TILE)));
+      const sy = Math.max(0, Math.min(H - 1, Math.floor(startPy / TILE)));
+      const gx0 = Math.max(0, Math.min(W - 1, Math.floor(goalPx / TILE)));
+      const gy0 = Math.max(0, Math.min(H - 1, Math.floor(goalPy / TILE)));
+
+      const walkable = (tx, ty) => !CF.World.isSolidTile(tx, ty, s);
+
+      // Build candidate goal tiles: exact tile if walkable; if solid interactive object (well/pond/bridge/house), pick adjacent walkable tile; if pure water/cliff, unreachable!
+      const goals = [];
+      let clickedSolid = false;
+      if (walkable(gx0, gy0)) {
+        goals.push([gx0, gy0]);
+      } else {
+        const clickedTile = CF.World.tiles[gy0][gx0];
+        const isPureBarrier = clickedTile === CF.T.WATER || clickedTile === CF.T.WATERFALL || clickedTile === CF.T.CLIFF;
+        if (isPureBarrier) return null;
+        clickedSolid = true;
+        const nbrs = [[0, 1], [0, -1], [-1, 0], [1, 0], [-1, 1], [1, 1], [-1, -1], [1, -1]];
+        nbrs.forEach(([dx, dy]) => {
+          const nx = gx0 + dx, ny = gy0 + dy;
+          if (nx >= 0 && ny >= 0 && nx < W && ny < H && walkable(nx, ny)) {
+            goals.push([nx, ny]);
+          }
+        });
+      }
+      if (!goals.length) return null;
+
+      // Pick best reachable path among candidate goal tiles using fast A*
+      const key = (x, y) => y * W + x;
+      const goalSet = new Set(goals.map(([x, y]) => key(x, y)));
+      const startKey = key(sx, sy);
+      if (goalSet.has(startKey)) {
+        return clickedSolid
+          ? { points: [{ x: sx * TILE + 16, y: sy * TILE + 16 }], autoInteract: true }
+          : { points: [{ x: goalPx, y: goalPy }], autoInteract: false };
+      }
+
+      const gScore = new Float32Array(W * H).fill(Infinity);
+      const cameFrom = new Int32Array(W * H).fill(-1);
+      const closed = new Uint8Array(W * H);
+      gScore[startKey] = 0;
+
+      const heur = (x, y) => {
+        let best = Infinity;
+        for (let i = 0; i < goals.length; i++) {
+          const d = Math.hypot(x - goals[i][0], y - goals[i][1]);
+          if (d < best) best = d;
+        }
+        return best;
+      };
+
+      const open = [{ k: startKey, x: sx, y: sy, f: heur(sx, sy) }];
+      const dirs = [
+        [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+        [1, 1, 1.414], [-1, 1, 1.414], [1, -1, 1.414], [-1, -1, 1.414]
+      ];
+
+      let foundKey = -1;
+      let steps = 0;
+      while (open.length > 0 && steps < 1800) {
+        steps++;
+        // Pop lowest f
+        let bestIdx = 0;
+        for (let i = 1; i < open.length; i++) {
+          if (open[i].f < open[bestIdx].f) bestIdx = i;
+        }
+        const cur = open.splice(bestIdx, 1)[0];
+        if (closed[cur.k]) continue;
+        closed[cur.k] = 1;
+
+        if (goalSet.has(cur.k)) {
+          foundKey = cur.k;
+          break;
+        }
+
+        for (let i = 0; i < dirs.length; i++) {
+          const nx = cur.x + dirs[i][0];
+          const ny = cur.y + dirs[i][1];
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          if (!walkable(nx, ny)) continue;
+          // Prevent diagonal corner-clipping into walls/water/trees
+          if (dirs[i][0] !== 0 && dirs[i][1] !== 0) {
+            if (!walkable(cur.x + dirs[i][0], cur.y) || !walkable(cur.x, cur.y + dirs[i][1])) continue;
+          }
+          const nk = key(nx, ny);
+          if (closed[nk]) continue;
+          const ng = gScore[cur.k] + dirs[i][2];
+          if (ng < gScore[nk]) {
+            gScore[nk] = ng;
+            cameFrom[nk] = cur.k;
+            open.push({ k: nk, x: nx, y: ny, f: ng + heur(nx, ny) });
+          }
+        }
+      }
+
+      if (foundKey === -1) return null;
+
+      // Reconstruct world-pixel waypoints
+      const rev = [];
+      let curr = foundKey;
+      while (curr !== -1 && curr !== startKey) {
+        const tx = curr % W;
+        const ty = Math.floor(curr / W);
+        rev.push({ x: tx * TILE + 16, y: ty * TILE + 16 });
+        curr = cameFrom[curr];
+      }
+      rev.reverse();
+      if (!clickedSolid && rev.length > 0) {
+        // Snap final point cleanly to clicked pixel if not colliding
+        if (!this.collidesPlayer(goalPx, goalPy)) {
+          rev[rev.length - 1] = { x: goalPx, y: goalPy };
+        }
+      }
+      return { points: rev, autoInteract: clickedSolid };
     },
 
     handleCanvasTap(clientX, clientY) {
@@ -190,12 +329,27 @@ window.ChillFarmer = window.ChillFarmer || {};
       const wy = this.camY + (clientY - rect.top) / this.zoom;
       const p = CF.State.data.player;
       p.sitting = false;
-      if (Math.hypot(wx - p.x, wy - p.y) < 42) {
+
+      if (Math.hypot(wx - p.x, wy - p.y) < 34) {
+        this.movePath = null;
         this.triggerPrimaryAction();
-      } else {
-        this.moveTarget = { x: wx, y: wy, autoInteract: true };
-        this.spawnBurst(wx, wy, '#fff5cc', 5);
+        return;
       }
+
+      const res = this.findPath(p.x, p.y, wx, wy);
+      if (!res || !res.points.length) {
+        this.movePath = null;
+        this.moveTarget = null;
+        this.spawnBurst(wx, wy, '#e06b5c', 6);
+        this.spawnFloatingText('無法到達', wx, wy - 10, '#ffccc4');
+        return;
+      }
+
+      this.movePath = res.points;
+      this.moveTarget = { x: res.points[res.points.length - 1].x, y: res.points[res.points.length - 1].y, autoInteract: res.autoInteract };
+      this.stuckTimer = 0;
+      this.lastProgressDist = Infinity;
+      this.spawnBurst(this.moveTarget.x, this.moveTarget.y, '#fff5cc', 5);
     },
 
     snapCamera() {
@@ -279,6 +433,7 @@ window.ChillFarmer = window.ChillFarmer || {};
       s.player.moving = false;
       s.player.sitting = false;
       this.moveTarget = null;
+      this.movePath = null;
       s.activeChore = {
         tool: opts.tool || 'hand',
         shortLabel: opts.shortLabel || '作業中',
@@ -326,25 +481,47 @@ window.ChillFarmer = window.ChillFarmer || {};
       if (this.keys.KeyA || this.keys.ArrowLeft) vx -= 1;
       if (this.keys.KeyD || this.keys.ArrowRight) vx += 1;
 
-      if (vx === 0 && vy === 0 && this.joy.active) {
+      if (vx === 0 && vy === 0 && this.joy.active && this.joy.isTouchJoy && this.joy.dragged) {
         vx = this.joy.dx;
         vy = this.joy.dy;
       }
 
-      if (vx === 0 && vy === 0 && this.moveTarget) {
-        const dx = this.moveTarget.x - p.x;
-        const dy = this.moveTarget.y - p.y;
+      if (vx === 0 && vy === 0 && this.movePath && this.movePath.length > 0) {
+        const wp = this.movePath[0];
+        const dx = wp.x - p.x;
+        const dy = wp.y - p.y;
         const d = Math.hypot(dx, dy);
-        if (d < 14) {
-          const shouldAct = this.moveTarget.autoInteract;
-          this.moveTarget = null;
-          if (shouldAct) {
-            this.updateContextTarget();
-            if (s.activeTarget) this.triggerPrimaryAction();
+
+        if (d < 9) {
+          this.movePath.shift();
+          this.stuckTimer = 0;
+          this.lastProgressDist = Infinity;
+          if (this.movePath.length === 0) {
+            const shouldAct = this.moveTarget && this.moveTarget.autoInteract;
+            this.movePath = null;
+            this.moveTarget = null;
+            if (shouldAct) {
+              this.updateContextTarget();
+              if (s.activeTarget) this.triggerPrimaryAction();
+            }
           }
         } else {
-          vx = dx / d;
-          vy = dy / d;
+          // Anti-stuck progress watchdog: guarantees player NEVER walks in place forever!
+          if (d < this.lastProgressDist - 3) {
+            this.lastProgressDist = d;
+            this.stuckTimer = 0;
+          } else {
+            this.stuckTimer += dt;
+            if (this.stuckTimer > 0.32) {
+              this.movePath = null;
+              this.moveTarget = null;
+              this.stuckTimer = 0;
+            }
+          }
+          if (this.movePath) {
+            vx = dx / d;
+            vy = dy / d;
+          }
         }
       }
 
@@ -356,14 +533,17 @@ window.ChillFarmer = window.ChillFarmer || {};
         if (Math.abs(vx) > Math.abs(vy)) p.dir = vx > 0 ? 'right' : 'left';
         else p.dir = vy > 0 ? 'down' : 'up';
 
-        const speed = 132; // crisp 32px-tile walking speed
+        const speed = 132;
         const nx = p.x + vx * speed * dt;
         const ny = p.y + vy * speed * dt;
 
         let moved = false;
         if (!this.collidesPlayer(nx, p.y)) { p.x = nx; moved = true; }
         if (!this.collidesPlayer(p.x, ny)) { p.y = ny; moved = true; }
-        if (!moved && this.moveTarget) this.moveTarget = null;
+        if (!moved && this.movePath) {
+          this.movePath = null;
+          this.moveTarget = null;
+        }
 
         this.stepSoundCooldown -= dt;
         if (moved && this.stepSoundCooldown <= 0) {
